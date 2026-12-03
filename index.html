@@ -5,28 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#000000" />
   <title>LifeOS</title>
-  body.theme-sakura { --bg:#000; --surface:#120b10; --surface-2:#1d121a; --border:#341f2d; --pastel-mint:#f9a8d4; --pastel-sky:#ddd6fe; }
-  body.theme-matcha { --bg:#000; --surface:#0a100c; --surface-2:#121c15; --border:#1f3024; --pastel-mint:#bef264; --pastel-sky:#a7f3d0; }
-  body.theme-cyber { --bg:#000; --surface:#090b14; --surface-2:#121629; --border:#22294a; --pastel-mint:#67e8f9; --pastel-lav:#e879f9; }
-  body.theme-ocean { --bg:#000; --surface:#080e14; --surface-2:#101b26; --border:#1b2e42; --pastel-mint:#7dd3fc; --pastel-lav:#a5b4fc; }
-  body.no-emojis .nav-item .ico { display:none; }
-  body.no-emojis .nav-item { font-size:0.78rem; padding:10px 4px; }
-  .ring-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; margin-bottom:10px; }
-  .ring-item { display:flex; flex-direction:column; align-items:center; }
-  .ring-lbl { font-size:0.7rem; font-weight:800; margin-top:2px; }
-  .ring-val { font-size:0.65rem; color:var(--muted); }
-  .banner-day {
-    background:linear-gradient(135deg, color-mix(in srgb,var(--accent) 14%, var(--surface)), var(--surface-2));
-    border:1px solid color-mix(in srgb,var(--accent) 35%, var(--border));
-    border-radius:16px; padding:12px 14px; margin-bottom:14px; font-size:0.8rem;
-  }
-  .st-pill { font-size:0.68rem; font-weight:800; padding:2px 7px; border-radius:6px; border:1px solid transparent; display:inline-block; }
-  .st-fini { background:rgba(226,232,240,0.12); color:#e2e8f0; }
-  .st-pasfini { background:rgba(248,113,113,0.16); color:#f87171; border-color:rgba(248,113,113,0.3); }
-  .st-commence { background:rgba(251,146,60,0.16); color:#fb923c; border-color:rgba(251,146,60,0.3); }
-  .st-att-a { background:rgba(45,212,191,0.16); color:#2dd4bf; border-color:rgba(45,212,191,0.3); }
-  .st-att-f { background:rgba(96,165,250,0.16); color:#60a5fa; border-color:rgba(96,165,250,0.3); }
-  .st-att-b { background:rgba(192,132,252,0.16); color:#c084fc; border-color:rgba(192,132,252,0.3); }
   <style>
     :root {
       --bg:#000; --surface:#0b0d12; --surface-2:#141821; --border:#202634;
@@ -35,6 +13,28 @@
       --pastel-sky:#bae6fd; --pastel-rose:#fecdd3; --pastel-amber:#fde68a;
       --danger:#fca5a5; --radius:16px;
     }
+    body.theme-sakura { --bg:#000; --surface:#120b10; --surface-2:#1d121a; --border:#341f2d; --pastel-mint:#f9a8d4; --pastel-sky:#ddd6fe; }
+    body.theme-matcha { --bg:#000; --surface:#0a100c; --surface-2:#121c15; --border:#1f3024; --pastel-mint:#bef264; --pastel-sky:#a7f3d0; }
+    body.theme-cyber { --bg:#000; --surface:#090b14; --surface-2:#121629; --border:#22294a; --pastel-mint:#67e8f9; --pastel-lav:#e879f9; }
+    body.theme-ocean { --bg:#000; --surface:#080e14; --surface-2:#101b26; --border:#1b2e42; --pastel-mint:#7dd3fc; --pastel-lav:#a5b4fc; }
+    body.no-emojis .nav-item .ico { display:none; }
+    body.no-emojis .nav-item { font-size:0.78rem; padding:10px 4px; }
+    .ring-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; margin-bottom:10px; }
+    .ring-item { display:flex; flex-direction:column; align-items:center; }
+    .ring-lbl { font-size:0.7rem; font-weight:800; margin-top:2px; }
+    .ring-val { font-size:0.65rem; color:var(--muted); }
+    .banner-day {
+      background:linear-gradient(135deg, color-mix(in srgb,var(--accent) 14%, var(--surface)), var(--surface-2));
+      border:1px solid color-mix(in srgb,var(--accent) 35%, var(--border));
+      border-radius:16px; padding:12px 14px; margin-bottom:14px; font-size:0.8rem;
+    }
+    .st-pill { font-size:0.68rem; font-weight:800; padding:2px 7px; border-radius:6px; border:1px solid transparent; display:inline-block; }
+    .st-fini { background:rgba(226,232,240,0.12); color:#e2e8f0; }
+    .st-pasfini { background:rgba(248,113,113,0.16); color:#f87171; border-color:rgba(248,113,113,0.3); }
+    .st-commence { background:rgba(251,146,60,0.16); color:#fb923c; border-color:rgba(251,146,60,0.3); }
+    .st-att-a { background:rgba(45,212,191,0.16); color:#2dd4bf; border-color:rgba(45,212,191,0.3); }
+    .st-att-f { background:rgba(96,165,250,0.16); color:#60a5fa; border-color:rgba(96,165,250,0.3); }
+    .st-att-b { background:rgba(192,132,252,0.16); color:#c084fc; border-color:rgba(192,132,252,0.3); }
     body.theme-slate { --bg:#0b0f19; --surface:#131a2a; --surface-2:#1c2538; --border:#28344e; }
     body.theme-light {
       --bg:#f4f6fa; --surface:#fff; --surface-2:#eef2f7; --border:#dce3ee;
