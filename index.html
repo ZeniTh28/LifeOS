@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#000000" />
-  <title>Bento — Tout-en-un</title>
+  <title>LifeOS</title>
   <style>
     :root {
       --bg:#000; --surface:#0b0d12; --surface-2:#141821; --border:#202634;
@@ -155,7 +155,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <button class="icon-btn" id="btnHome" onclick="showScreen('launcher')" style="display:none;">← Accueil</button>
-      <div class="topbar-title" id="topTitle">🍱 Bento</div>
+      <div class="topbar-title" id="topTitle">LifeOS</div>
     </div>
     <button class="icon-btn" onclick="showScreen('settings')" title="Thèmes & Sauvegarde">🎨</button>
   </header>
@@ -410,8 +410,8 @@ function showScreen(name) {
   document.getElementById('screen-' + name).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.scr === name));
   document.getElementById('btnHome').style.display = name==='launcher' ? 'none' : 'inline-flex';
-  const titles = { launcher:'🍱 Bento', meals:'🍽️ Repas & Macros', budget:'💳 Budget & Abos', muscu:'🏋️ Muscu & Corps', anime:'🎬 Animés', settings:'🎨 Thèmes & IA' };
-  document.getElementById('topTitle').textContent = titles[name] || 'Bento';
+  const titles = { launcher:'LifeOS', meals:'🍽️ Repas & Macros', budget:'💳 Budget & Abos', muscu:'🏋️ Muscu & Corps', anime:'🎬 Animés', settings:'🎨 Thèmes & IA' };
+  document.getElementById('topTitle').textContent = titles[name] || 'LifeOS';
   renderCurrent(); window.scrollTo(0,0);
 }
 function setSub(app, tab, btn) {
@@ -435,10 +435,9 @@ async function callOnlineAI(promptText) {
   const prov = state.settings.aiProvider || 'gemini';
 
   if (prov === 'gemini') {
-    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-    let lastErr = '';
-    for (const model of models) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+    const tryModel = async (model) => {
+      const cleanModel = model.replace(/^models\//, '');
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${encodeURIComponent(key)}`;
       const r = await fetch(url, {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
@@ -448,12 +447,36 @@ async function callOnlineAI(promptText) {
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.candidates?.[0]?.content?.parts?.[0]?.text) {
-        return j.candidates[0].content.parts[0].text;
+        window._geminiModel = cleanModel;
+        return { ok:true, text:j.candidates[0].content.parts[0].text };
       }
-      lastErr = j.error?.message || `HTTP ${r.status}`;
-      if (r.status === 400 && /API key/i.test(lastErr)) break;
+      return { ok:false, status:r.status, err:j.error?.message || `HTTP ${r.status}` };
+    };
+
+    const initial = window._geminiModel ? [window._geminiModel] : ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    let lastErr = '';
+    for (const m of initial) {
+      const res = await tryModel(m);
+      if (res.ok) return res.text;
+      lastErr = res.err;
+      if (res.status === 400 && /API key/i.test(lastErr)) throw new Error(lastErr);
     }
-    throw new Error(lastErr || 'Erreur Gemini');
+
+    // Détection automatique des modèles disponibles pour ta clé
+    const lr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    const lj = await lr.json().catch(() => ({}));
+    if (!lr.ok) throw new Error(lj.error?.message || lastErr || `HTTP ${lr.status}`);
+
+    const candidates = (lj.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && !/tts|image|audio|embedding|aqa/i.test(m.name))
+      .sort((a, b) => (/flash/i.test(b.name) ? 1 : 0) - (/flash/i.test(a.name) ? 1 : 0));
+
+    for (const m of candidates.slice(0, 5)) {
+      const res = await tryModel(m.name);
+      if (res.ok) return res.text;
+      lastErr = res.err;
+    }
+    throw new Error(lastErr || 'Aucun modèle Gemini disponible pour cette clé');
   } else {
     const url = prov === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
     const model = prov === 'groq' ? 'llama-3.1-8b-instant' : 'gpt-4o-mini';
