@@ -434,6 +434,7 @@ function ensureDefaults(s) {
     { id:'rec_2', title:'Virement Épargne', amount:200, type:'saving', category:'Épargne', day:28, done:false }
   ];
   if (!s.budget.goals) s.budget.goals = s.budget.goal ? [{ id:'cg_1', ...s.budget.goal }] : [{ id:'cg_1', title:'Projet / Cagnotte', current:350, target:1000 }];
+  if (!Array.isArray(s.budget.archives)) s.budget.archives = [];
   s.muscu = Object.assign({ filter:'ALL', pctLow:8, pctHigh:15, defaultStep:2.5, sessions:['PEC','DB','JAMBES','ABDOS'], history:[] }, s.muscu || {});
   if (!Array.isArray(s.muscu.sessions)) s.muscu.sessions = ['PEC','DB','JAMBES','ABDOS'];
   if (!Array.isArray(s.muscu.history)) s.muscu.history = [];
@@ -447,8 +448,11 @@ function ensureDefaults(s) {
   return s;
 }
 function loadState() {
-  try { const raw = localStorage.getItem(APP_KEY); if (raw) return ensureDefaults(JSON.parse(raw)); } catch(err){}
-  return ensureDefaults(JSON.parse(JSON.stringify(DEFAULT_STATE)));
+  let s;
+  try { const raw = localStorage.getItem(APP_KEY); if (raw) s = ensureDefaults(JSON.parse(raw)); } catch(err){}
+  if (!s) s = ensureDefaults(JSON.parse(JSON.stringify(DEFAULT_STATE)));
+  s.meals.selectedDay = (new Date().getDay() + 6) % 7;
+  return s;
 }
 function saveState() { localStorage.setItem(APP_KEY, JSON.stringify(state)); }
 function e(ico) { return state.settings.noEmojis ? '' : ico + ' '; }
@@ -499,7 +503,7 @@ function syncChrome() {
   }
 }
 
-function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function toast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2400); }
 function openModal(title, html) { document.getElementById('modalTitle').textContent=title; document.getElementById('modalBody').innerHTML=html; document.getElementById('modalBg').classList.add('open'); }
 function closeModal() { stopScanner(); document.getElementById('modalBg').classList.remove('open'); }
@@ -1052,12 +1056,14 @@ function renderBudget() {
       state.budget.subs.map(s=>`<div class="card" style="padding:11px;opacity:${s.active?1:0.55};"><div class="card-row"><div><strong>${esc(s.name)}</strong><div class="muted" style="font-size:0.74rem;">${s.cycle==='yearly'?`${s.price.toFixed(2)}${cur}/an (${(s.price/12).toFixed(2)}${cur}/m)`:`${s.price.toFixed(2)}${cur}/m`} • Le ${s.day}</div></div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="const x=state.budget.subs.find(a=>a.id==='${s.id}');x.active=!x.active;saveState();renderBudget();">${s.active?'Actif':'Pause'}</button><button class="btn btn-danger btn-sm" onclick="state.budget.subs=state.budget.subs.filter(a=>a.id!=='${s.id}');saveState();renderBudget();">✕</button></div></div></div>`).join('');
   }
   else if (sub === 'savings') {
+    const arch = state.budget.archives || [];
     el.innerHTML = `<div class="card" style="background:linear-gradient(135deg,var(--surface),var(--surface-2));"><div class="card-row"><div><div class="muted" style="font-size:0.74rem;text-transform:uppercase;font-weight:800;">Compte Épargne (Total)</div><div style="font-size:1.85rem;font-weight:900;color:var(--pastel-mint);">${(state.budget.savingsBalance||0).toFixed(2)} ${cur}</div><div class="muted" style="font-size:0.72rem;">S'incrémente quand tu valides une opération "Épargne"</div></div><button class="btn btn-ghost btn-sm" onclick="editSavings()">Modifier</button></div></div>
       <div class="card-row" style="margin-bottom:10px;"><strong>Cagnottes & Projets</strong><button class="btn btn-accent btn-sm" onclick="openAddGoalModal()">+ Cagnotte</button></div>` +
       state.budget.goals.map(gl => {
         const pct = Math.min(100, gl.target>0?(gl.current/gl.target)*100:0);
         return `<div class="card"><div class="card-row" style="margin-bottom:6px;"><strong>${esc(gl.title)}</strong><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="const g=state.budget.goals.find(x=>x.id==='${gl.id}');g.current+=50;saveState();renderBudget();">+50${cur}</button><button class="btn btn-danger btn-sm" onclick="state.budget.goals=state.budget.goals.filter(x=>x.id!=='${gl.id}');saveState();renderBudget();">✕</button></div></div><div class="pbar-head"><span class="muted">${gl.current.toFixed(0)}${cur} / ${gl.target.toFixed(0)}${cur}</span><span style="color:var(--pastel-mint);">${Math.round(pct)}%</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:var(--pastel-mint);"></div></div></div>`;
-      }).join('');
+      }).join('') +
+      `<div class="card"><div class="section-lbl" style="margin-top:0;">Historique des mois clôturés</div>${arch.length ? arch.map(a=>`<div class="card-row" style="padding:6px 0;border-top:1px solid var(--border);font-size:0.78rem;"><div><strong>${esc(a.label)}</strong><div class="muted" style="font-size:0.71rem;">Revenus: +${a.inc}${cur} • Dépenses: -${a.spent}${cur}</div></div><div style="text-align:right;"><strong style="color:var(--pastel-mint);">+${a.saved}${cur} épargnés</strong><div class="muted" style="font-size:0.71rem;">Solde: ${a.endBal}${cur}</div></div></div>`).join('') : '<div class="muted">Clique sur "Nouveau mois" dans Mensuels pour archiver le mois en cours.</div>'}</div>`;
   }
   else {
     el.innerHTML = `<div class="card"><div class="section-lbl" style="margin-top:0;">Paramètres Budget</div>
@@ -1081,10 +1087,16 @@ function toggleBudgetDone(listKey, id) {
   saveState(); renderBudget();
 }
 function newBudgetMonth() {
-  if (!confirm('Remettre tous les mensuels récurrents (prêt, loyer, épargne) en "Prévu" et nettoyer les dépenses passées ?')) return;
+  if (!confirm('Archiver ce mois, remettre les mensuels en "Prévu" et nettoyer les dépenses passées ?')) return;
+  const allOps = [...(state.budget.items||[]), ...(state.budget.recurring||[])];
+  const spent = allOps.filter(i=>i.type!=='income'&&i.type!=='saving').reduce((s,i)=>s+i.amount,0) + calcBudgetStats().subsMonthly;
+  const saved = allOps.filter(i=>i.type==='saving'&&i.done).reduce((s,i)=>s+i.amount,0);
+  const inc = allOps.filter(i=>i.type==='income').reduce((s,i)=>s+i.amount,0);
+  const label = new Date().toLocaleDateString('fr-FR', { month:'long', year:'numeric' });
+  state.budget.archives.unshift({ id:'ar_'+Date.now(), label, spent:Math.round(spent), saved:Math.round(saved), inc:Math.round(inc), endBal:Math.round(state.budget.currentBalance) });
   state.budget.recurring.forEach(r => r.done = false);
   state.budget.items = state.budget.items.filter(i => !i.done);
-  saveState(); renderBudget(); toast('Nouveau cycle démarré !');
+  saveState(); renderBudget(); toast('Mois archivé et nouveau cycle démarré !');
 }
 function editBalance() { openModal('Compte Courant', `<div class="fg"><label>Solde actuel</label><input id="nb_bal" type="number" step="0.01" value="${state.budget.currentBalance}"></div><button class="btn btn-accent" style="width:100%;" onclick="state.budget.currentBalance=parseFloat(document.getElementById('nb_bal').value)||0;saveState();closeModal();renderBudget();">OK</button>`); }
 function editSavings() { openModal('Compte Épargne', `<div class="fg"><label>Solde épargne total</label><input id="ns_bal" type="number" step="0.01" value="${state.budget.savingsBalance||0}"></div><button class="btn btn-accent" style="width:100%;" onclick="state.budget.savingsBalance=parseFloat(document.getElementById('ns_bal').value)||0;saveState();closeModal();renderBudget();">OK</button>`); }
@@ -1229,11 +1241,13 @@ function copyAnimeList() {
 function renderPlanning() {
   syncChrome();
   const sub = subTabs.planning || 'week', el = document.getElementById('planning-body');
+  const todayIdx = (new Date().getDay() + 6) % 7;
   if (sub === 'week') {
-    el.innerHTML = `<button class="btn btn-accent" style="width:100%;margin-bottom:12px;" onclick="openAddPlanModal()">+ Ajouter un créneau</button>` +
+    el.innerHTML = `<button class="btn btn-accent" style="width:100%;margin-bottom:12px;" onclick="openAddPlanModal(${todayIdx})">+ Ajouter un créneau</button>` +
       DAYS.map((dName, i) => {
+        const isToday = i === todayIdx;
         const items = state.planning.items.filter(p=>p.day===i).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
-        return `<div class="card" style="padding:11px 13px;"><div class="card-row" style="margin-bottom:${items.length?6:0}px;"><strong>${dName}</strong><button class="btn btn-ghost btn-sm" onclick="openAddPlanModal(${i})">+</button></div>${items.map(p=>`<div class="card-row" style="padding:5px 0;border-top:1px solid var(--border);font-size:0.82rem;"><span><strong>${esc(p.time||'')}</strong> ${esc(p.title)} <span class="pill">${esc(p.cat)}</span></span><button class="btn btn-danger btn-sm" onclick="state.planning.items=state.planning.items.filter(x=>x.id!=='${p.id}');saveState();renderPlanning();">✕</button></div>`).join('')||'<div class="muted" style="font-size:0.75rem;">Libre</div>'}</div>`;
+        return `<div class="card" style="padding:11px 13px;${isToday?'border-color:var(--accent);':''}"><div class="card-row" style="margin-bottom:${items.length?6:0}px;"><strong>${dName} ${isToday?'<span class="pill" style="background:var(--accent);color:var(--accent-text);margin-left:4px;">Aujourd\'hui</span>':''}</strong><button class="btn btn-ghost btn-sm" onclick="openAddPlanModal(${i})">+</button></div>${items.map(p=>`<div class="card-row" style="padding:5px 0;border-top:1px solid var(--border);font-size:0.82rem;"><span><strong>${esc(p.time||'')}</strong> ${esc(p.title)} <span class="pill">${esc(p.cat)}</span></span><button class="btn btn-danger btn-sm" onclick="state.planning.items=state.planning.items.filter(x=>x.id!=='${p.id}');saveState();renderPlanning();">✕</button></div>`).join('')||'<div class="muted" style="font-size:0.75rem;">Libre</div>'}</div>`;
       }).join('');
   } else {
     el.innerHTML = `<button class="btn btn-accent" style="width:100%;margin-bottom:12px;" onclick="openAddReminderModal()">+ Nouveau rappel Accueil</button>` +
@@ -1303,10 +1317,13 @@ function renderSettings() {
     </div>
 
     <div class="card">
-      <div class="section-lbl" style="margin-top:0;">Sauvegarde JSON</div>
-      <div class="grid-2"><button class="btn btn-accent" onclick="exportBackup()">Exporter</button><button class="btn btn-ghost" onclick="importBackup()">Importer</button></div>
-      <input type="file" id="impFile" accept=".json" style="display:none;" onchange="importBackup(event)">
-      <button class="btn btn-danger" style="width:100%;margin-top:10px;" onclick="if(confirm('Tout réinitialiser ?')){localStorage.removeItem(APP_KEY);location.reload();}">Réinitialiser l'appli</button>
+      <div class="card-row" style="margin-bottom:10px;"><strong style="font-size:0.84rem;">Sauvegarde & Mise à jour</strong><span class="pill">v3.1</span></div>
+      <div class="grid-2" style="margin-bottom:8px;">
+        <button class="btn btn-accent" onclick="exportBackup()">Sauvegarder</button>
+        <button class="btn btn-ghost" onclick="importBackup()">Restaurer</button>
+      </div>
+      <button class="btn btn-ghost" style="width:100%;margin-bottom:8px;" onclick="location.replace(location.pathname+'?v='+Date.now())">Forcer l'actualisation (GitHub)</button>
+      <button class="btn btn-danger" style="width:100%;" onclick="if(confirm('Tout réinitialiser ?')){localStorage.removeItem(APP_KEY);location.reload();}">Réinitialiser l'appli</button>
     </div>`;
 }
 
@@ -1344,9 +1361,8 @@ function exportBackup() {
 
 function importBackup() {
   openModal('Restaurer une sauvegarde', `
-    <div class="fg"><label>Colle ici le texte JSON de ta sauvegarde</label><textarea id="impTxt" rows="5" placeholder='{"settings":...}'></textarea></div>
-    <button class="btn btn-accent" style="width:100%;margin-bottom:10px;" onclick="restoreJsonStr(document.getElementById('impTxt').value)">Restaurer ce texte</button>
-    <div class="fg"><label>Ou choisis un fichier (.json / .txt)</label><input type="file" accept=".json,.txt,text/plain,application/json" onchange="const f=this.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>restoreJsonStr(r.result);r.readAsText(f);"></div>
+    <div class="fg"><label>Colle ici le texte JSON de ta sauvegarde</label><textarea id="impTxt" rows="6" placeholder='{"settings":...}'></textarea></div>
+    <button class="btn btn-accent" style="width:100%;" onclick="restoreJsonStr(document.getElementById('impTxt').value)">Restaurer mes données</button>
   `);
 }
 
