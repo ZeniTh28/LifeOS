@@ -1,0 +1,2199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <title>LifeOS — Tout-en-un</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0b0d12;
+      --surface-2: #141821;
+      --border: #202634;
+      --text: #f3f4f6;
+      --muted: #8b95a7;
+      --accent: #a7f3d0;
+      --accent-text: #042f2e;
+      --pastel-mint: #a7f3d0;
+      --pastel-lav: #ddd6fe;
+      --pastel-peach: #fed7aa;
+      --pastel-sky: #bae6fd;
+      --pastel-rose: #fecdd3;
+      --pastel-amber: #fde68a;
+      --danger: #fca5a5;
+      --radius: 16px;
+    }
+
+    body.theme-slate {
+      --bg: #0b0f19;
+      --surface: #131a2a;
+      --surface-2: #1c2538;
+      --border: #28344e;
+    }
+
+    body.theme-light {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --border: #dce3ee;
+      --text: #0f172a;
+      --muted: #64748b;
+      --pastel-mint: #10b981;
+      --pastel-lav: #8b5cf6;
+      --pastel-peach: #f97316;
+      --pastel-sky: #0284c7;
+      --pastel-rose: #e11d48;
+      --pastel-amber: #d97706;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      padding-bottom: 84px;
+    }
+
+    .app-wrap { max-width: 720px; margin: 0 auto; padding: 14px; }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .topbar-title { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 12px; padding: 8px 11px; font-size: 0.9rem; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 35;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; align-items: center;
+      padding: 6px 4px env(safe-area-inset-bottom, 8px);
+    }
+    .nav-item {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 0.67rem; font-weight: 700; padding: 6px 8px; border-radius: 12px; cursor: pointer;
+      flex: 1;
+    }
+    .nav-item .ico { font-size: 1.2rem; line-height: 1.1; }
+    .nav-item.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+    /* Launcher */
+    .launcher-hero { padding: 14px 4px 18px; }
+    .launcher-hero h1 { font-size: 1.55rem; font-weight: 900; letter-spacing: -0.03em; }
+    .launcher-hero p { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .launcher-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 380px) { .launcher-grid { grid-template-columns: 1fr; } }
+
+    .launch-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+      padding: 16px; text-align: left; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-height: 138px;
+      color: var(--text);
+    }
+    .launch-card:active { transform: scale(0.97); }
+    .launch-ico {
+      width: 42px; height: 42px; border-radius: 13px;
+      display: flex; align-items: center; justify-content: center; font-size: 1.35rem;
+    }
+    .launch-title { font-size: 1rem; font-weight: 800; }
+    .launch-sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .launch-wide { grid-column: 1 / -1; min-height: auto; flex-direction: row; align-items: center; }
+
+    /* Common UI */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    .subtabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .subtabs::-webkit-scrollbar { display: none; }
+    .subtab {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 7px 13px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; cursor: pointer;
+    }
+    .subtab.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px; margin-bottom: 12px;
+    }
+    .card-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .section-lbl {
+      font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+      font-weight: 800; margin: 16px 0 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .kpi-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .kpi-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 11px 12px;
+    }
+    .kpi .lbl { font-size: 0.68rem; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 1.25rem; font-weight: 900; margin-top: 2px; }
+    .kpi .sub { font-size: 0.7rem; color: var(--muted); margin-top: 1px; }
+
+    button { font-family: inherit; }
+    .btn {
+      border: none; border-radius: 11px; font-weight: 700; font-size: 0.82rem; padding: 9px 13px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-accent { background: var(--accent); color: var(--accent-text); }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); }
+    .btn-sm { padding: 5px 9px; font-size: 0.74rem; border-radius: 8px; }
+
+    input, select, textarea {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 11px; font-family: inherit; font-size: 0.88rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .fg { margin-bottom: 10px; }
+    .fg label { display: block; font-size: 0.74rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.7rem; font-weight: 700;
+      padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    }
+
+    /* Progress bar */
+    .pbar-wrap { margin-bottom: 8px; }
+    .pbar-head { display: flex; justify-content: space-between; font-size: 0.76rem; margin-bottom: 3px; font-weight: 700; }
+    .pbar { height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .pbar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Days strip */
+    .days-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; scrollbar-width: none; }
+    .day-chip {
+      flex: 1; min-width: 46px; text-align: center; padding: 7px 4px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border); font-size: 0.75rem; font-weight: 700; cursor: pointer; color: var(--muted);
+    }
+    .day-chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+    /* Checkboxes & toggles */
+    .check-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border); font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .check-pill.done { background: color-mix(in srgb, var(--pastel-mint) 18%, transparent); border-color: var(--pastel-mint); color: var(--pastel-mint); }
+
+    /* Modal */
+    .modal-bg {
+      display: none; position: fixed; inset: 0; z-index: 60;
+      background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(5px);
+      align-items: flex-end; justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-sheet {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px 22px 0 0; width: 100%; max-width: 620px; max-height: 90vh;
+      overflow-y: auto; padding: 18px 16px 26px;
+      animation: slideUp 0.2s ease;
+    }
+    @media (min-width: 640px) {
+      .modal-bg { align-items: center; padding: 16px; }
+      .modal-sheet { border-radius: 20px; }
+    }
+    @keyframes slideUp { from { transform: translateY(25px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-head h3 { font-size: 1.05rem; font-weight: 800; }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%) translateY(-12px);
+      background: var(--accent); color: var(--accent-text); font-weight: 800; font-size: 0.82rem;
+      padding: 9px 16px; border-radius: 999px; opacity: 0; pointer-events: none; transition: all 0.22s ease; z-index: 90;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Scanner video */
+    #scannerBox { display: none; margin-bottom: 10px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); position: relative; }
+    #scannerVideo { width: 100%; max-height: 220px; object-fit: cover; display: block; background: #000; }
+
+    .svg-box { width: 100%; overflow: hidden; }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="btnHome" onclick="showScreen('launcher')" style="display:none;">← Accueil</button>
+      <div class="topbar-title" id="topTitle">✨ LifeOS</div>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button class="icon-btn" onclick="showScreen('settings')" title="Thèmes & Sauvegarde">🎨</button>
+    </div>
+  </header>
+
+  <main class="app-wrap">
+    <!-- ==================== 0. LAUNCHER ==================== -->
+    <section id="screen-launcher" class="screen active">
+      <div class="launcher-hero">
+        <h1>Bonjour 👋</h1>
+        <p>Choisis l'espace que tu veux ouvrir aujourd'hui.</p>
+      </div>
+      <div class="launcher-grid" id="launcherGrid"></div>
+    </section>
+
+    <!-- ==================== 1. REPAS & MACROS ==================== -->
+    <section id="screen-meals" class="screen">
+      <div class="subtabs">
+        <button class="subtab active" onclick="setSub('meals','planner',this)">📅 Planning</button>
+        <button class="subtab" onclick="setSub('meals','week',this)">📊 Récap Semaine</button>
+        <button class="subtab" onclick="setSub('meals','foods',this)">🥫 Aliments & Scan</button>
+        <button class="subtab" onclick="setSub('meals','recipes',this)">🥣 Recettes & Sauces</button>
+        <button class="subtab" onclick="setSub('meals','groceries',this)">🛒 Courses</button>
+      </div>
+      <div id="meals-body"></div>
+    </section>
+
+    <!-- ==================== 2. BUDGET & ABOS ==================== -->
+    <section id="screen-budget" class="screen">
+      <div class="subtabs">
+        <button class="subtab active" onclick="setSub('budget','forecast',this)">🏦 Budget Prévisionnel</button>
+        <button class="subtab" onclick="setSub('budget','subs',this)">🔁 Abonnements</button>
+      </div>
+      <div id="budget-body"></div>
+    </section>
+
+    <!-- ==================== 3. MUSCU & CORPS ==================== -->
+    <section id="screen-muscu" class="screen">
+      <div class="subtabs">
+        <button class="subtab active" onclick="setSub('muscu','workouts',this)">🏋️ Séances & %</button>
+        <button class="subtab" onclick="setSub('muscu','body',this)">📏 Corps & Stats</button>
+      </div>
+      <div id="muscu-body"></div>
+    </section>
+
+    <!-- ==================== 4. ANIMÉS ==================== -->
+    <section id="screen-anime" class="screen">
+      <div class="subtabs">
+        <button class="subtab active" onclick="setSub('anime','tiers',this)">🏆 Tiers & Notes</button>
+        <button class="subtab" onclick="setSub('anime','history',this)">📅 Ordre</button>
+        <button class="subtab" onclick="setSub('anime','pending',this)">⏳ Attentes</button>
+        <button class="subtab" onclick="setSub('anime','watchlist',this)">🍿 À voir</button>
+      </div>
+      <div id="anime-body"></div>
+    </section>
+
+    <!-- ==================== 5. THÈMES & SAUVEGARDE ==================== -->
+    <section id="screen-settings" class="screen">
+      <div id="settings-body"></div>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-scr="launcher" onclick="showScreen('launcher')"><span class="ico">🏠</span><span>Accueil</span></button>
+    <button class="nav-item" data-scr="meals" onclick="showScreen('meals')"><span class="ico">🍽️</span><span>Repas</span></button>
+    <button class="nav-item" data-scr="budget" onclick="showScreen('budget')"><span class="ico">💳</span><span>Budget</span></button>
+    <button class="nav-item" data-scr="muscu" onclick="showScreen('muscu')"><span class="ico">🏋️</span><span>Muscu</span></button>
+    <button class="nav-item" data-scr="anime" onclick="showScreen('anime')"><span class="ico">🎬</span><span>Animés</span></button>
+  </nav>
+
+  <!-- REUSABLE MODAL -->
+  <div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="modalTitle">Modal</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================================
+   CORE STATE, THEMES & MIGRATION
+============================================================================ */
+const APP_KEY = 'lifeos_v1';
+const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const ALL_SLOTS = [
+  { id: 'matin', label: '🌅 Matin' },
+  { id: 'midi', label: '☀️ Midi' },
+  { id: 'gouter', label: '🍪 Goûter' },
+  { id: 'soir', label: '🌙 Soir' },
+  { id: 'collation', label: '🥛 Collation' }
+];
+
+const DEFAULT_FOODS = [
+  { id:'f_riz_cru', name:'Riz basmati (cru)', kcal:355, prot:8, carb:78, sugar:0.5, fat:1, fiber:1.5, salt:0.01 },
+  { id:'f_riz_cuit', name:'Riz basmati (cuit)', kcal:130, prot:2.7, carb:28, sugar:0.1, fat:0.3, fiber:0.4, salt:0.01 },
+  { id:'f_pates', name:'Pâtes (crues)', kcal:352, prot:12, carb:71, sugar:3, fat:1.5, fiber:3, salt:0.02 },
+  { id:'f_poulet', name:'Blanc de poulet', kcal:115, prot:24, carb:0, sugar:0, fat:1.8, fiber:0, salt:0.15 },
+  { id:'f_steak5', name:'Steak haché 5% MG', kcal:125, prot:21, carb:0, sugar:0, fat:4.5, fiber:0, salt:0.18 },
+  { id:'f_saumon', name:'Saumon frais', kcal:208, prot:20, carb:0, sugar:0, fat:13.4, fiber:0, salt:0.12 },
+  { id:'f_thon', name:'Thon au naturel (égoutté)', kcal:108, prot:25, carb:0, sugar:0, fat:0.8, fiber:0, salt:0.8 },
+  { id:'f_oeuf', name:'Œuf entier (1 œuf ≈ 60g)', kcal:143, prot:12.6, carb:0.7, sugar:0.4, fat:9.5, fiber:0, salt:0.35 },
+  { id:'f_avoine', name:'Flocons d\'avoine', kcal:370, prot:13.5, carb:58, sugar:1.2, fat:7, fiber:10, salt:0.02 },
+  { id:'f_pain', name:'Pain complet', kcal:247, prot:9, carb:43, sugar:3.5, fat:3, fiber:6.5, salt:1.1 },
+  { id:'f_skyr', name:'Skyr nature', kcal:62, prot:10.5, carb:4, sugar:4, fat:0.2, fiber:0, salt:0.1 },
+  { id:'f_fb0', name:'Fromage blanc 0%', kcal:48, prot:8, carb:4, sugar:4, fat:0.1, fiber:0, salt:0.1 },
+  { id:'f_lait', name:'Lait demi-écrémé', kcal:46, prot:3.3, carb:4.8, sugar:4.8, fat:1.5, fiber:0, salt:0.12 },
+  { id:'f_whey', name:'Whey protéine', kcal:390, prot:78, carb:6, sugar:4, fat:5, fiber:1, salt:0.5 },
+  { id:'f_banane', name:'Banane', kcal:89, prot:1.1, carb:22.8, sugar:12.2, fat:0.3, fiber:2.6, salt:0 },
+  { id:'f_pomme', name:'Pomme', kcal:52, prot:0.3, carb:13.8, sugar:10.4, fat:0.2, fiber:2.4, salt:0 },
+  { id:'f_brocoli', name:'Brocoli', kcal:34, prot:2.8, carb:6.6, sugar:1.7, fat:0.4, fiber:2.6, salt:0.08 },
+  { id:'f_haricots', name:'Haricots verts', kcal:31, prot:1.8, carb:7, sugar:3.2, fat:0.2, fiber:3.4, salt:0.02 },
+  { id:'f_avocat', name:'Avocat', kcal:160, prot:2, carb:8.5, sugar:0.7, fat:14.7, fiber:6.7, salt:0.02 },
+  { id:'f_huile', name:'Huile d\'olive', kcal:884, prot:0, carb:0, sugar:0, fat:100, fiber:0, salt:0 },
+  { id:'f_beurre', name:'Beurre', kcal:717, prot:0.9, carb:0.1, sugar:0.1, fat:81, fiber:0, salt:0.1 },
+  { id:'f_creme15', name:'Crème fraîche légère 15%', kcal:165, prot:2.5, carb:4.5, sugar:4.5, fat:15, fiber:0, salt:0.12 },
+  { id:'f_moutarde', name:'Moutarde de Dijon', kcal:150, prot:6.5, carb:5, sugar:2.5, fat:11, fiber:3.5, salt:5.5 },
+  { id:'f_vinaigre', name:'Vinaigre balsamique', kcal:88, prot:0.5, carb:17, sugar:15, fat:0, fiber:0, salt:0.05 },
+  { id:'f_soja', name:'Sauce soja salée', kcal:53, prot:8, carb:4.9, sugar:0.4, fat:0, fiber:0.8, salt:14.5 },
+  { id:'f_miel', name:'Miel', kcal:304, prot:0.3, carb:82, sugar:82, fat:0, fiber:0.2, salt:0.01 },
+  { id:'f_emmental', name:'Emmental râpé', kcal:380, prot:28, carb:0.5, sugar:0.5, fat:29, fiber:0, salt:1.1 },
+  { id:'f_citron', name:'Jus de citron', kcal:22, prot:0.4, carb:6.9, sugar:2.5, fat:0.2, fiber:0.3, salt:0.01 },
+  { id:'f_yaourt', name:'Yaourt nature', kcal:60, prot:4.5, carb:5, sugar:5, fat:2.5, fiber:0, salt:0.12 }
+];
+
+const DEFAULT_ANIME = {
+  classics: [
+    { id: 'cl_1', name: 'Dragon Ball', tier: 'Non Noté', score: 80, note: 'Classique / Enfance' },
+    { id: 'cl_2', name: 'Saint Seiya', tier: 'Non Noté', score: 78, note: 'Classique / Enfance' },
+    { id: 'cl_3', name: 'Pole Position', tier: 'Non Noté', score: 70, note: 'Classique / Enfance' }
+  ],
+  seen: [
+    { id: 's_1', order: 1, name: 'Cyberpunk Edgerunners', date: '11/24', tier: 'S', score: 90, status: 'Terminé' },
+    { id: 's_2', order: 2, name: 'Attaque des Titans', date: '11/24', tier: 'S+', score: 96, status: 'Terminé' },
+    { id: 's_3', order: 3, name: 'Tokyo Revengers', date: '12/24', tier: 'Non Noté', score: 72, status: 'Pas Fini' },
+    { id: 's_4', order: 4, name: 'Hunter X Hunter', date: '12/24', tier: 'S', score: 92, status: 'Terminé' },
+    { id: 's_5', order: 5, name: 'Death Note', date: '01/25', tier: 'B', score: 82, status: 'Terminé' },
+    { id: 's_6', order: 6, name: 'Solo Leveling', date: '01/25', tier: 'S', score: 87, status: 'Anime en Attente' },
+    { id: 's_7', order: 7, name: 'Nana', date: '01/25', tier: 'Non Noté', score: 80, status: 'Pas Fini' },
+    { id: 's_8', order: 8, name: 'Spy X Family', date: '01/25', tier: 'B', score: 78, status: 'Terminé' },
+    { id: 's_9', order: 9, name: 'Assassination Classroom', date: '01/25', tier: 'Non Noté', score: 76, status: 'Pas Fini' },
+    { id: 's_10', order: 10, name: 'Jujitsu Kaisen', date: '02/25', tier: 'S', score: 88, status: 'Anime en Attente' },
+    { id: 's_11', order: 11, name: 'Fullmetal Alchemist 2003', date: '03/25', tier: 'S+', score: 89, status: 'Terminé' },
+    { id: 's_12', order: 12, name: 'Fullmetal Alchemist Brotherhood', date: '03/25', tier: 'S+', score: 95, status: 'Terminé' },
+    { id: 's_13', order: 13, name: 'My Hero Academia', date: '06/25', tier: 'S', score: 84, status: 'Terminé' },
+    { id: 's_14', order: 14, name: 'Chainsaw Man', date: '11/25', tier: 'S', score: 86, status: 'Anime en Attente' },
+    { id: 's_15', order: 15, name: 'Code Geass', date: '12/25', tier: 'S+', score: 94, status: 'Terminé' },
+    { id: 's_16', order: 16, name: 'Demon Slayer', date: '12/25', tier: 'S', score: 86, status: 'Film et Anime en Attente' },
+    { id: 's_17', order: 17, name: 'Dr Stone', date: '01/26', tier: 'S', score: 85, status: 'Anime en Attente' },
+    { id: 's_18', order: 18, name: 'The Eminence in Shadow', date: '01/26', tier: 'S', score: 84, status: 'Film en Attente' },
+    { id: 's_19', order: 19, name: 'Overlord', date: '01/26', tier: 'A', score: 80, status: 'Commencé' },
+    { id: 's_20', order: 20, name: 'Seven Deadly Sins', date: '01/26', tier: 'S', score: 82, status: 'Terminé' },
+    { id: 's_21', order: 21, name: 'Neon Genesis Evangelion', date: '02/26', tier: 'S+', score: 93, status: 'Terminé' },
+    { id: 's_22', order: 22, name: 'HxH 1999', date: '02/26', tier: 'Non Noté', score: 83, status: 'Commencé' },
+    { id: 's_23', order: 23, name: 'Frieren', date: '02/26', tier: 'A', score: 91, status: 'Commencé' },
+    { id: 's_24', order: 24, name: 'Dandadan', date: '02/26', tier: 'A', score: 86, status: 'Commencé' },
+    { id: 's_25', order: 25, name: 'Devilman Crybaby', date: '02/26', tier: 'A', score: 82, status: 'Terminé' },
+    { id: 's_26', order: 26, name: 'Seraph of the End', date: '03/26', tier: 'S', score: 81, status: 'Anime en Attente' },
+    { id: 's_27', order: 27, name: 'Valkyrie Apocalypse', date: '03/26', tier: 'B', score: 73, status: 'Commencé' },
+    { id: 's_28', order: 28, name: 'Vinland Saga', date: '03/26', tier: 'Non Noté', score: 88, status: 'Pas Fini' },
+    { id: 's_29', order: 29, name: 'Re:Zero', date: '03/26', tier: 'S', score: 89, status: 'Terminé' },
+    { id: 's_30', order: 30, name: 'Jojo\'s Bizarre Adventures', date: '04/26', tier: 'S+', score: 93, status: 'Terminé' },
+    { id: 's_31', order: 31, name: 'Tokyo Ghoul', date: '08/26', tier: 'S', score: 83, status: 'Terminé' }
+  ],
+  toFinish: [
+    { id: 'tf_1', name: 'Jujitsu Kaisen S3', platforms: ['Crunchyroll'], eta: '' },
+    { id: 'tf_2', name: 'Solo Leveling S3', platforms: ['Crunchyroll'], eta: '2026/27' },
+    { id: 'tf_3', name: 'Eminence In Shadow Lost Echoes + S3', platforms: ['Netflix'], eta: '2026 ?' }
+  ],
+  ideas: [
+    { id: 'id_1', name: 'Kaiju n°8 ?' }, { id: 'id_2', name: 'Fairy Tail ?' }, { id: 'id_3', name: 'Berserk' },
+    { id: 'id_4', name: 'Devil may cry' }, { id: 'id_5', name: 'Takopi ?' }, { id: 'id_6', name: 'jjks3' },
+    { id: 'id_7', name: 'hells paradise' }, { id: 'id_8', name: 'akira' }
+  ],
+  watchlist: [
+    { id: 'w_1', name: 'Saint Seiya', platforms: ['ADN', 'Streaming'] },
+    { id: 'w_2', name: 'Re:Zero', platforms: ['Crunchyroll'] },
+    { id: 'w_3', name: 'Berserk', platforms: ['Crunchyroll', 'ADN'] },
+    { id: 'w_4', name: 'Tokyo Ghoul', platforms: ['Netflix', 'Crunchyroll'] },
+    { id: 'w_5', name: 'DanDaDan', platforms: ['Netflix', 'Crunchyroll'] },
+    { id: 'w_6', name: 'Kaiju n°8', platforms: ['Crunchyroll'] },
+    { id: 'w_7', name: 'Black Clover', platforms: ['Netflix', 'Crunchyroll', 'ADN'] },
+    { id: 'w_8', name: 'Steins;Gate', platforms: ['Streaming'] }
+  ]
+};
+
+const DEFAULT_MUSCU = [
+  { id:'pecfly', session:'PEC', name:'Pecfly (Pec Deck)', muscle:'Pectoraux', weight:59, nextWeight:62.5, step:2.5, sessionsDone:[false,false], note:'Prêt à tester 61-64 kg dès que validé proprement.' },
+  { id:'dc', session:'PEC', name:'Développé Couché (DC)', muscle:'Pectoraux', weight:40, pr:55, nextWeight:42.5, step:2.5, sessionsDone:[false,false], note:'Charge routine 40 kg (PR 55 kg). Viser 7-8+ reps au passage à 42.5 kg.' },
+  { id:'dips', session:'PEC', name:'Dips soutenus (machine)', muscle:'Pecs / Triceps', weight:-9, nextWeight:-7, step:2, assisted:true, sessionsDone:[false,false], note:'1-2 séries libres lentes au début pour le gainage, puis finir à -9 kg.' },
+  { id:'militaire', session:'PEC', name:'Développé militaire (haltères)', muscle:'Épaules', weight:10, nextWeight:12, step:2, unitSuffix:'kg/h', sessionsDone:[false,false], note:'Entre 10 et 12 kg/haltère. +20% de saut donc bien pousser les reps !' },
+  { id:'elevations', session:'PEC', name:'Poulie élévations latérales', muscle:'Épaules latérales', weight:2.3, nextWeight:3.5, step:1.2, sessionsDone:[false,false], note:'Asymétrie gauche : toujours commencer par le bras gauche.' },
+  { id:'triceps-machine', session:'PEC', name:'Machine à triceps (Press)', muscle:'Triceps', weight:37, nextWeight:39.5, step:2.5, sessionsDone:[false,false], note:'Charge actuelle ~37 kg.' },
+  { id:'triceps-poulie', session:'PEC', name:'Poulie dips / Ext. triceps', muscle:'Triceps', weight:12, nextWeight:14, step:2, sessionsDone:[false,false], note:'Entre 11 et 13 kg selon fatigue.' },
+  { id:'lat-large', session:'DB', name:'Tirage vertical (prise large)', muscle:'Dos', weight:52, nextWeight:54.5, step:2.5, sessionsDone:[false,false], note:'Coudes vers les hanches sans balancer.' },
+  { id:'lat-serre', session:'DB', name:'Tirage vertical (prise serrée)', muscle:'Dos / Épaisseur', weight:45, nextWeight:47.5, step:2.5, sessionsDone:[false,false], note:'Bonne amplitude en haut.' },
+  { id:'tractions', session:'DB', name:'Tractions soutenues (machine)', muscle:'Dos / Biceps', weight:-11, nextWeight:-9, step:2, assisted:true, sessionsDone:[false,false], note:'Viser -9 kg dès la 1ère série puis -7/-5 kg.' },
+  { id:'biceps-machine', session:'DB', name:'Biceps machine (Pupitre)', muscle:'Biceps', weight:32, nextWeight:34.5, step:2.5, sessionsDone:[false,false], note:'Dégressif uniquement sur la dernière série.' },
+  { id:'curl-marteau', session:'DB', name:'Curl marteau (haltères)', muscle:'Biceps / Avant-bras', weight:10, nextWeight:12, step:2, unitSuffix:'kg/h', sessionsDone:[false,false], note:'Blocage à 12 kg et point faible gauche : monter haut en reps à 10 kg.' }
+];
+
+const DEFAULT_STATE = {
+  settings: {
+    theme: 'amoled',
+    accent: '#a7f3d0',
+    aiKey: '',
+    aiProvider: 'gemini'
+  },
+  meals: {
+    activeSlots: ['matin', 'midi', 'soir'],
+    selectedDay: 0,
+    goals: { kcal: 2400, prot: 160, carb: 270, sugar: 60, fat: 75, fiber: 30, salt: 5 },
+    foods: DEFAULT_FOODS,
+    recipes: [
+      {
+        id: 'r_vinaigrette',
+        name: 'Vinaigrette Moutarde Classique',
+        isSauce: true,
+        items: [
+          { foodId: 'f_huile', grams: 27 },
+          { foodId: 'f_vinaigre', grams: 15 },
+          { foodId: 'f_moutarde', grams: 5 }
+        ]
+      }
+    ],
+    plan: { '0': {}, '1': {}, '2': {}, '3': {}, '4': {}, '5': {}, '6': {} },
+    groceriesChecked: {}
+  },
+  budget: {
+    currentBalance: 1200,
+    items: [
+      { id: 'b_1', title: 'Salaire / Revenus', amount: 1850, type: 'income', category: 'Revenu', done: false, day: 1 },
+      { id: 'b_2', title: 'Loyer + Charges', amount: 650, type: 'fixed', category: 'Besoins', done: true, day: 5 },
+      { id: 'b_3', title: 'Courses alimentaires', amount: 260, type: 'expense', category: 'Besoins', done: false, day: 15 },
+      { id: 'b_4', title: 'Sorties & Loisirs', amount: 120, type: 'expense', category: 'Envies', done: false, day: 20 },
+      { id: 'b_5', title: 'Épargne mensuelle', amount: 200, type: 'saving', category: 'Épargne', done: false, day: 28 }
+    ],
+    subs: [
+      { id: 'sub_1', name: 'Salle de sport', price: 29.99, cycle: 'monthly', day: 5, active: true },
+      { id: 'sub_2', name: 'Forfait mobile', price: 15.99, cycle: 'monthly', day: 10, active: true },
+      { id: 'sub_3', name: 'Crunchyroll', price: 59.99, cycle: 'yearly', day: 14, active: true }
+    ]
+  },
+  muscu: {
+    filter: 'ALL',
+    exercises: DEFAULT_MUSCU,
+    untracked: [
+      { title: 'Chest Press', session: 'PEC', desc: 'Occasionnel (non suivi).' },
+      { title: 'Tirage horizontal', session: 'DB', desc: 'Occasionnel — charge à définir.' },
+      { title: 'Abdos sol & machine', session: 'ABDOS', desc: 'Pratiqués régulièrement.' },
+      { title: 'Séance Jambes', session: 'JAMBES', desc: 'À définir avec + Exercice.' }
+    ],
+    body: {
+      heightCm: 176,
+      age: 23,
+      sex: 'M',
+      activity: 1.55,
+      logs: [
+        { id: 'bl_1', date: '2026-04-01', weight: 73.5, bf: 15.5, waist: 79, arm: 35.5 }
+      ]
+    }
+  },
+  anime: DEFAULT_ANIME
+};
+
+let state = loadState();
+let currentScreen = 'launcher';
+let subTabs = { meals: 'planner', budget: 'forecast', muscu: 'workouts', anime: 'tiers' };
+let animeSearch = '';
+let scanStream = null;
+let scanTimer = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(APP_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  const fresh = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  // Auto-migration douce si d'anciens trackers existent
+  try {
+    const oldAnime = localStorage.getItem('anime_tracker_v1');
+    if (oldAnime) {
+      const parsed = JSON.parse(oldAnime);
+      if (parsed.seen) {
+        parsed.seen.forEach(a => {
+          if (a.score === undefined) {
+            const def = DEFAULT_ANIME.seen.find(d => d.name === a.name);
+            a.score = def ? def.score : ({'S+':94,'S':86,'A':80,'B':72,'C':55,'Non Noté':75}[a.tier] || 75);
+          }
+        });
+        fresh.anime = parsed;
+      }
+    }
+    const oldMuscu = localStorage.getItem('muscu_tracker_v1');
+    if (oldMuscu) {
+      const parsedM = JSON.parse(oldMuscu);
+      if (Array.isArray(parsedM) && parsedM.length) fresh.muscu.exercises = parsedM;
+    }
+  } catch (e) {}
+  return fresh;
+}
+
+function saveState() {
+  localStorage.setItem(APP_KEY, JSON.stringify(state));
+}
+
+function applyTheme() {
+  document.body.classList.remove('theme-slate', 'theme-light');
+  if (state.settings.theme === 'slate') document.body.classList.add('theme-slate');
+  if (state.settings.theme === 'light') document.body.classList.add('theme-light');
+  document.documentElement.style.setProperty('--accent', state.settings.accent || '#a7f3d0');
+  document.documentElement.style.setProperty('--accent-text', state.settings.theme === 'light' ? '#ffffff' : '#041f1c');
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function openModal(title, html) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').innerHTML = html;
+  document.getElementById('modalBg').classList.add('open');
+}
+
+function closeModal() {
+  stopScanner();
+  document.getElementById('modalBg').classList.remove('open');
+}
+
+/* ============================================================================
+   NAVIGATION
+============================================================================ */
+function showScreen(name) {
+  stopScanner();
+  currentScreen = name;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.scr === name));
+  document.getElementById('btnHome').style.display = name === 'launcher' ? 'none' : 'inline-flex';
+
+  const titles = {
+    launcher: '✨ LifeOS',
+    meals: '🍽️ Repas & Macros',
+    budget: '💳 Budget & Abos',
+    muscu: '🏋️ Muscu & Corps',
+    anime: '🎬 Animés',
+    settings: '🎨 Thèmes & Sauvegarde'
+  };
+  document.getElementById('topTitle').textContent = titles[name] || 'LifeOS';
+  renderCurrent();
+  window.scrollTo(0, 0);
+}
+
+function setSub(app, tab, btn) {
+  subTabs[app] = tab;
+  btn.parentElement.querySelectorAll('.subtab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderCurrent();
+}
+
+function renderCurrent() {
+  if (currentScreen === 'launcher') renderLauncher();
+  else if (currentScreen === 'meals') renderMeals();
+  else if (currentScreen === 'budget') renderBudget();
+  else if (currentScreen === 'muscu') renderMuscu();
+  else if (currentScreen === 'anime') renderAnime();
+  else if (currentScreen === 'settings') renderSettings();
+}
+
+/* ============================================================================
+   SVG CHART HELPERS (0 DEPENDENCY, OFFLINE-READY)
+============================================================================ */
+function svgBarChart(labels, val1, val2, col1, col2, unit='') {
+  if (!labels.length) return '<div class="muted">Aucune donnée</div>';
+  const W = 540, H = 200, padL = 36, padB = 34, padT = 14, padR = 10;
+  const allVals = [...val1, ...(val2 || []), 0];
+  const maxV = Math.max(...allVals, 1);
+  const minV = Math.min(...allVals, 0);
+  const range = (maxV - minV) || 1;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const zeroY = padT + ((maxV - 0) / range) * plotH;
+  const bw = plotW / labels.length;
+
+  let bars = '';
+  labels.forEach((lbl, i) => {
+    const x = padL + i * bw;
+    const w = val2 ? Math.max(6, bw * 0.34) : Math.max(8, bw * 0.56);
+    const offset = val2 ? bw * 0.14 : bw * 0.22;
+
+    const drawRect = (v, rx, color) => {
+      const yVal = padT + ((maxV - v) / range) * plotH;
+      const y = Math.min(yVal, zeroY);
+      const h = Math.max(2, Math.abs(zeroY - yVal));
+      return `<rect x="${rx.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${color}"/>`;
+    };
+
+    bars += drawRect(val1[i], x + offset, typeof col1 === 'function' ? col1(i) : col1);
+    if (val2) bars += drawRect(val2[i], x + offset + w + 2, col2);
+
+    const shortLbl = lbl.length > 8 ? lbl.slice(0, 7) + '…' : lbl;
+    bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#8b95a7" font-size="9.5" font-weight="700">${esc(shortLbl)}</text>`;
+  });
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="svg-box">
+    <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W-padR}" y2="${zeroY.toFixed(1)}" stroke="#28344e" stroke-width="1"/>
+    <text x="${padL-4}" y="${padT+8}" text-anchor="end" fill="#8b95a7" font-size="9">${Math.round(maxV)}${unit}</text>
+    ${minV < 0 ? `<text x="${padL-4}" y="${H-padB}" text-anchor="end" fill="#8b95a7" font-size="9">${Math.round(minV)}${unit}</text>` : ''}
+    ${bars}
+  </svg>`;
+}
+
+function svgDonut(items) {
+  const total = items.reduce((s, x) => s + Math.max(0, x.value), 0);
+  if (!total) return '<div class="muted">Aucune donnée</div>';
+  let cum = 0;
+  const R = 40, C = 2 * Math.PI * R;
+  const circles = items.filter(x => x.value > 0).map(item => {
+    const pct = item.value / total;
+    const len = pct * C;
+    const off = -cum * C;
+    cum += pct;
+    return `<circle cx="55" cy="55" r="${R}" fill="none" stroke="${item.color}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" transform="rotate(-90 55 55)"/>`;
+  }).join('');
+
+  const legend = items.map(x => `
+    <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.76rem; margin-bottom:4px;">
+      <span style="display:flex; align-items:center; gap:6px;">
+        <span style="width:9px; height:9px; border-radius:3px; background:${x.color}; display:inline-block;"></span>
+        ${esc(x.label)}
+      </span>
+      <strong>${x.display ?? Math.round(x.value)}</strong>
+    </div>
+  `).join('');
+
+  return `<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+    <svg width="110" height="110" viewBox="0 0 110 110">${circles}</svg>
+    <div style="flex:1; min-width:140px;">${legend}</div>
+  </div>`;
+}
+
+function svgLineChart(points, unit='') {
+  if (points.length < 2) return '<div class="muted">Ajoute au moins 2 mesures pour voir la courbe.</div>';
+  const W = 480, H = 150, padL = 38, padR = 14, padT = 16, padB = 26;
+  const vals = points.map(p => p.v);
+  const minV = Math.min(...vals) - 1, maxV = Math.max(...vals) + 1;
+  const range = (maxV - minV) || 1;
+  const coords = points.map((p, i) => {
+    const x = padL + (i / (points.length - 1)) * (W - padL - padR);
+    const y = padT + ((maxV - p.v) / range) * (H - padT - padB);
+    return { x, y, ...p };
+  });
+  const path = coords.map((c, i) => `${i===0?'M':'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" class="svg-box">
+    <text x="${padL-5}" y="${padT+8}" text-anchor="end" fill="#8b95a7" font-size="9">${maxV.toFixed(1)}${unit}</text>
+    <text x="${padL-5}" y="${H-padB}" text-anchor="end" fill="#8b95a7" font-size="9">${minV.toFixed(1)}${unit}</text>
+    <path d="${path}" fill="none" stroke="var(--pastel-sky)" stroke-width="2.5" stroke-linecap="round"/>
+    ${coords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="var(--accent)"/><text x="${c.x.toFixed(1)}" y="${H-6}" text-anchor="middle" fill="#8b95a7" font-size="8.5">${esc(c.lbl)}</text>`).join('')}
+  </svg>`;
+}
+
+/* ============================================================================
+   0. LAUNCHER
+============================================================================ */
+function renderLauncher() {
+  const dayM = calcDayMacros(state.meals.selectedDay);
+  const bStats = calcBudgetStats();
+  const readyEx = state.muscu.exercises.filter(e => e.sessionsDone[0] && e.sessionsDone[1]).length;
+  const avgAnime = state.anime.seen.length ? (state.anime.seen.reduce((s,a)=>s+(Number(a.score)||0),0)/state.anime.seen.length).toFixed(1) : '—';
+
+  document.getElementById('launcherGrid').innerHTML = `
+    <button class="launch-card" onclick="showScreen('meals')">
+      <div class="launch-ico" style="background:color-mix(in srgb,var(--pastel-mint) 20%,transparent); color:var(--pastel-mint)">🍽️</div>
+      <div>
+        <div class="launch-title">Repas & Macros</div>
+        <div class="launch-sub">${Math.round(dayM.kcal)} / ${state.meals.goals.kcal} kcal aujourd'hui</div>
+      </div>
+    </button>
+    <button class="launch-card" onclick="showScreen('budget')">
+      <div class="launch-ico" style="background:color-mix(in srgb,var(--pastel-sky) 20%,transparent); color:var(--pastel-sky)">💳</div>
+      <div>
+        <div class="launch-title">Budget & Abos</div>
+        <div class="launch-sub">Fin de mois : ${bStats.projectedEnd.toFixed(0)} €</div>
+      </div>
+    </button>
+    <button class="launch-card" onclick="showScreen('muscu')">
+      <div class="launch-ico" style="background:color-mix(in srgb,var(--pastel-peach) 20%,transparent); color:var(--pastel-peach)">🏋️</div>
+      <div>
+        <div class="launch-title">Muscu & Corps</div>
+        <div class="launch-sub">${readyEx} exo(s) prêt(s) à monter</div>
+      </div>
+    </button>
+    <button class="launch-card" onclick="showScreen('anime')">
+      <div class="launch-ico" style="background:color-mix(in srgb,var(--pastel-lav) 20%,transparent); color:var(--pastel-lav)">🎬</div>
+      <div>
+        <div class="launch-title">Animés</div>
+        <div class="launch-sub">${state.anime.seen.length} vus • Moy. ${avgAnime}/100</div>
+      </div>
+    </button>
+    <button class="launch-card launch-wide" onclick="showScreen('settings')">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div class="launch-ico" style="background:color-mix(in srgb,var(--pastel-rose) 20%,transparent); color:var(--pastel-rose)">🎨</div>
+        <div>
+          <div class="launch-title">Thèmes AMOLED Pastel & Sauvegarde JSON</div>
+          <div class="launch-sub">Personnalise tes couleurs, configure l'IA en ligne et sauvegarde tes données</div>
+        </div>
+      </div>
+      <span style="color:var(--muted); font-weight:800;">›</span>
+    </button>
+  `;
+}
+
+/* ============================================================================
+   1. REPAS, MACROS, SCANNER & ASSISTANT SAUCES
+============================================================================ */
+function getFood(id) { return state.meals.foods.find(f => f.id === id); }
+function getRecipe(id) { return state.meals.recipes.find(r => r.id === id); }
+
+function calcRecipeTotals(recipe) {
+  const tot = { grams: 0, kcal: 0, prot: 0, carb: 0, sugar: 0, fat: 0, fiber: 0, salt: 0 };
+  (recipe.items || []).forEach(it => {
+    const f = getFood(it.foodId);
+    if (!f) return;
+    const k = (it.grams || 0) / 100;
+    tot.grams += it.grams || 0;
+    ['kcal','prot','carb','sugar','fat','fiber','salt'].forEach(m => tot[m] += (f[m] || 0) * k);
+  });
+  return tot;
+}
+
+function calcEntryMacros(entry) {
+  const res = { kcal: 0, prot: 0, carb: 0, sugar: 0, fat: 0, fiber: 0, salt: 0 };
+  if (entry.type === 'food') {
+    const f = getFood(entry.refId);
+    if (!f) return res;
+    const k = (entry.grams || 0) / 100;
+    Object.keys(res).forEach(m => res[m] = (f[m] || 0) * k);
+  } else if (entry.type === 'recipe') {
+    const r = getRecipe(entry.refId);
+    if (!r) return res;
+    const tot = calcRecipeTotals(r);
+    const ratio = tot.grams > 0 ? (entry.grams || tot.grams) / tot.grams : 0;
+    Object.keys(res).forEach(m => res[m] = tot[m] * ratio);
+  } else if (entry.type === 'custom') {
+    Object.keys(res).forEach(m => res[m] = entry.macros?.[m] || 0);
+  }
+  return res;
+}
+
+function calcDayMacros(dayIdx) {
+  const tot = { kcal: 0, prot: 0, carb: 0, sugar: 0, fat: 0, fiber: 0, salt: 0 };
+  const dayPlan = state.meals.plan[String(dayIdx)] || {};
+  state.meals.activeSlots.forEach(slotId => {
+    (dayPlan[slotId] || []).forEach(entry => {
+      const m = calcEntryMacros(entry);
+      Object.keys(tot).forEach(k => tot[k] += m[k]);
+    });
+  });
+  return tot;
+}
+
+function renderMeals() {
+  const sub = subTabs.meals;
+  const el = document.getElementById('meals-body');
+
+  if (sub === 'planner') {
+    const d = state.meals.selectedDay;
+    const m = calcDayMacros(d);
+    const g = state.meals.goals;
+
+    const pbar = (label, val, goal, unit, color) => {
+      const pct = Math.min(100, goal > 0 ? (val / goal) * 100 : 0);
+      return `<div class="pbar-wrap">
+        <div class="pbar-head"><span>${label}</span><span>${val.toFixed(unit==='g'&&val<20?1:0)} / ${goal} ${unit}</span></div>
+        <div class="pbar"><div class="pbar-fill" style="width:${pct}%; background:${color}"></div></div>
+      </div>`;
+    };
+
+    const daysHtml = DAYS.map((name, i) => `<div class="day-chip ${d===i?'active':''}" onclick="state.meals.selectedDay=${i};saveState();renderMeals()">${name}</div>`).join('');
+
+    const slotsHtml = state.meals.activeSlots.map(slotId => {
+      const slotMeta = ALL_SLOTS.find(s => s.id === slotId) || { label: slotId };
+      const entries = (state.meals.plan[String(d)] || {})[slotId] || [];
+      let slotKcal = 0;
+      const itemsHtml = entries.map((e, idx) => {
+        const em = calcEntryMacros(e);
+        slotKcal += em.kcal;
+        const name = e.type === 'food' ? (getFood(e.refId)?.name || 'Aliment') : e.type === 'recipe' ? (getRecipe(e.refId)?.name || 'Recette') : e.name;
+        return `<div class="card-row" style="padding:7px 0; border-top:1px solid var(--border); font-size:0.83rem;">
+          <div>
+            <strong>${esc(name)}</strong> <span class="muted">(${e.grams ? e.grams+'g' : 'portion'})</span>
+            <div class="muted" style="font-size:0.72rem;">${Math.round(em.kcal)} kcal • P:${em.prot.toFixed(0)}g G:${em.carb.toFixed(0)}g L:${em.fat.toFixed(0)}g</div>
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="removeMealEntry(${d},'${slotId}',${idx})">✕</button>
+        </div>`;
+      }).join('');
+
+      return `<div class="card">
+        <div class="card-row" style="margin-bottom:${entries.length?8:0}px;">
+          <div><strong>${slotMeta.label}</strong> <span class="muted">(${Math.round(slotKcal)} kcal)</span></div>
+          <button class="btn btn-ghost btn-sm" onclick="openAddMealEntryModal(${d},'${slotId}')">+ Ajouter</button>
+        </div>
+        ${itemsHtml}
+      </div>`;
+    }).join('');
+
+    el.innerHTML = `
+      <div class="card-row" style="margin-bottom:10px;">
+        <button class="btn btn-ghost btn-sm" onclick="openMealSlotsModal()">⚙️ Créneaux (${state.meals.activeSlots.length})</button>
+        <button class="btn btn-ghost btn-sm" onclick="openMealGoalsModal()">🎯 Objectifs (${g.kcal} kcal)</button>
+      </div>
+      <div class="days-strip">${daysHtml}</div>
+      <div class="card">
+        ${pbar('🔥 Calories', m.kcal, g.kcal, 'kcal', 'var(--pastel-mint)')}
+        <div class="grid-3">
+          ${pbar('🥩 Prot', m.prot, g.prot, 'g', 'var(--pastel-sky)')}
+          ${pbar('🍚 Gluc', m.carb, g.carb, 'g', 'var(--pastel-amber)')}
+          ${pbar('🥑 Lip', m.fat, g.fat, 'g', 'var(--pastel-peach)')}
+        </div>
+        <div class="grid-3">
+          ${pbar('🍬 Sucre', m.sugar, g.sugar, 'g', 'var(--pastel-rose)')}
+          ${pbar('🥦 Fibres', m.fiber, g.fiber, 'g', 'var(--pastel-mint)')}
+          ${pbar('🧂 Sel', m.salt, g.salt, 'g', 'var(--pastel-lav)')}
+        </div>
+      </div>
+      ${slotsHtml || '<div class="card muted">Active au moins 1 créneau repas !</div>'}
+    `;
+  }
+  else if (sub === 'week') {
+    const daysMacros = DAYS.map((_, i) => calcDayMacros(i));
+    const totals = { kcal:0, prot:0, carb:0, sugar:0, fat:0, fiber:0, salt:0 };
+    daysMacros.forEach(dm => Object.keys(totals).forEach(k => totals[k] += dm[k]));
+    const activeDays = daysMacros.filter(dm => dm.kcal > 0).length || 1;
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="section-lbl" style="margin-top:0;">Calories sur la semaine (vs objectif ${state.meals.goals.kcal})</div>
+        ${svgBarChart(DAYS, daysMacros.map(d=>Math.round(d.kcal)), DAYS.map(()=>state.meals.goals.kcal), 'var(--pastel-mint)', 'rgba(255,255,255,0.16)')}
+      </div>
+      <div class="kpi-2">
+        <div class="kpi"><div class="lbl">Moyenne / jour actif</div><div class="val">${Math.round(totals.kcal/activeDays)} kcal</div><div class="sub">${activeDays} jour(s) rempli(s)</div></div>
+        <div class="kpi"><div class="lbl">Total semaine</div><div class="val">${Math.round(totals.kcal)} kcal</div><div class="sub">Prot moy: ${Math.round(totals.prot/activeDays)}g/j</div></div>
+      </div>
+      <div class="card">
+        <div class="section-lbl" style="margin-top:0;">Totaux & Moyennes hebdomadaires</div>
+        ${[
+          ['Protéines', totals.prot, 'g'],
+          ['Glucides', totals.carb, 'g'],
+          ['dont Sucres', totals.sugar, 'g'],
+          ['Lipides', totals.fat, 'g'],
+          ['Fibres', totals.fiber, 'g'],
+          ['Sel', totals.salt, 'g']
+        ].map(([lbl, val, u]) => `
+          <div class="card-row" style="padding:7px 0; border-top:1px solid var(--border); font-size:0.84rem;">
+            <span>${lbl}</span>
+            <span><strong>${val.toFixed(1)} ${u}</strong> <span class="muted">(${(val/activeDays).toFixed(1)} ${u}/j)</span></span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+  else if (sub === 'foods') {
+    el.innerHTML = `
+      <div class="grid-2" style="margin-bottom:10px;">
+        <button class="btn btn-accent" onclick="openFoodModal()">+ Nouvel aliment</button>
+        <button class="btn btn-ghost" onclick="openScanFoodModal()">📷 Scan / OpenFoodFacts</button>
+      </div>
+      <div class="fg"><input type="text" id="foodFilterInp" placeholder="🔍 Filtrer ma banque d'aliments..." oninput="filterFoodsList(this.value)" /></div>
+      <div id="foodsListWrap">${renderFoodsCards('')}</div>
+    `;
+  }
+  else if (sub === 'recipes') {
+    el.innerHTML = `
+      <div class="grid-2" style="margin-bottom:12px;">
+        <button class="btn btn-accent" onclick="openRecipeModal()">+ Nouvelle recette</button>
+        <button class="btn btn-ghost" style="border-color:var(--pastel-lav); color:var(--pastel-lav);" onclick="openSauceAssistantModal()">🧪 Assistant Sauces</button>
+      </div>
+      ${state.meals.recipes.map(r => {
+        const tot = calcRecipeTotals(r);
+        return `<div class="card">
+          <div class="card-row">
+            <div>
+              <strong>${r.isSauce ? '🧪 ' : '🥣 '}${esc(r.name)}</strong>
+              <div class="muted" style="font-size:0.74rem;">Total: ${Math.round(tot.grams)}g • ${Math.round(tot.kcal)} kcal • P:${tot.prot.toFixed(0)}g G:${tot.carb.toFixed(0)}g L:${tot.fat.toFixed(0)}g</div>
+            </div>
+            <button class="btn btn-danger btn-sm" onclick="deleteRecipe('${r.id}')">✕</button>
+          </div>
+          <div style="margin-top:8px; font-size:0.76rem; color:var(--muted);">
+            ${r.items.map(it => `${esc(getFood(it.foodId)?.name || '?')} (${it.grams}g)`).join(' • ')}
+          </div>
+        </div>`;
+      }).join('') || '<div class="card muted">Aucune recette enregistrée.</div>'}
+    `;
+  }
+  else if (sub === 'groceries') {
+    const needed = {};
+    Object.values(state.meals.plan).forEach(dayObj => {
+      Object.entries(dayObj || {}).forEach(([slotId, entries]) => {
+        if (!state.meals.activeSlots.includes(slotId)) return;
+        entries.forEach(e => {
+          if (e.type === 'food') {
+            needed[e.refId] = (needed[e.refId] || 0) + (e.grams || 0);
+          } else if (e.type === 'recipe') {
+            const r = getRecipe(e.refId);
+            if (!r) return;
+            const totG = calcRecipeTotals(r).grams || 1;
+            const ratio = (e.grams || totG) / totG;
+            r.items.forEach(it => {
+              needed[it.foodId] = (needed[it.foodId] || 0) + it.grams * ratio;
+            });
+          }
+        });
+      });
+    });
+    const keys = Object.keys(needed);
+    el.innerHTML = `
+      <div class="card-row" style="margin-bottom:10px;">
+        <span class="muted">Générée depuis ton planning de la semaine</span>
+        <button class="btn btn-ghost btn-sm" onclick="state.meals.groceriesChecked={};saveState();renderMeals()">Tout décocher</button>
+      </div>
+      <div class="card">
+        ${keys.length ? keys.map(fid => {
+          const f = getFood(fid);
+          const chk = !!state.meals.groceriesChecked[fid];
+          return `<div class="card-row" style="padding:8px 0; border-bottom:1px solid var(--border); cursor:pointer;" onclick="state.meals.groceriesChecked['${fid}']=!state.meals.groceriesChecked['${fid}'];saveState();renderMeals()">
+            <span style="${chk?'text-decoration:line-through; color:var(--muted);':''}">${chk?'✅':'⬜'} ${esc(f?.name || 'Aliment')}</span>
+            <strong>${Math.round(needed[fid])} g</strong>
+          </div>`;
+        }).join('') : '<div class="muted">Planifie des repas dans "Planning" pour remplir ta liste de courses automatiquement !</div>'}
+      </div>
+    `;
+  }
+}
+
+function renderFoodsCards(q) {
+  const list = state.meals.foods.filter(f => f.name.toLowerCase().includes(q.toLowerCase()));
+  return list.map(f => `<div class="card" style="padding:11px 13px;">
+    <div class="card-row">
+      <div>
+        <strong>${esc(f.name)}</strong> <span class="muted">(pour 100g)</span>
+        <div class="muted" style="font-size:0.74rem;">${Math.round(f.kcal)} kcal • P:${f.prot}g G:${f.carb}g (Sucre:${f.sugar}g) L:${f.fat}g • Fib:${f.fiber}g Sel:${f.salt}g</div>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="deleteFood('${f.id}')">✕</button>
+    </div>
+  </div>`).join('') || '<div class="card muted">Aucun aliment trouvé.</div>';
+}
+
+function filterFoodsList(val) {
+  document.getElementById('foodsListWrap').innerHTML = renderFoodsCards(val);
+}
+
+function deleteFood(id) {
+  state.meals.foods = state.meals.foods.filter(f => f.id !== id);
+  saveState(); renderMeals();
+}
+function deleteRecipe(id) {
+  state.meals.recipes = state.meals.recipes.filter(r => r.id !== id);
+  saveState(); renderMeals();
+}
+function removeMealEntry(dayIdx, slotId, idx) {
+  state.meals.plan[String(dayIdx)][slotId].splice(idx, 1);
+  saveState(); renderMeals();
+}
+
+function openMealSlotsModal() {
+  openModal('Créneaux à planifier', `
+    <p class="muted" style="margin-bottom:12px;">Choisis les repas que tu veux voir apparaître chaque jour :</p>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
+      ${ALL_SLOTS.map(s => {
+        const on = state.meals.activeSlots.includes(s.id);
+        return `<div class="check-pill ${on?'done':''}" onclick="toggleMealSlot('${s.id}', this)">${on?'✓':'○'} ${s.label}</div>`;
+      }).join('')}
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="closeModal();renderMeals()">Terminé</button>
+  `);
+}
+
+function toggleMealSlot(id, el) {
+  const idx = state.meals.activeSlots.indexOf(id);
+  if (idx >= 0) {
+    if (state.meals.activeSlots.length <= 1) return toast('Garde au moins 1 créneau !');
+    state.meals.activeSlots.splice(idx, 1);
+  } else {
+    state.meals.activeSlots.push(id);
+    state.meals.activeSlots.sort((a,b) => ALL_SLOTS.findIndex(x=>x.id===a) - ALL_SLOTS.findIndex(x=>x.id===b));
+  }
+  saveState();
+  openMealSlotsModal();
+}
+
+function openMealGoalsModal() {
+  const g = state.meals.goals;
+  openModal('Objectifs journaliers', `
+    <div class="grid-2">
+      <div class="fg"><label>Calories (kcal)</label><input id="g_kcal" type="number" value="${g.kcal}"></div>
+      <div class="fg"><label>Protéines (g)</label><input id="g_prot" type="number" value="${g.prot}"></div>
+      <div class="fg"><label>Glucides (g)</label><input id="g_carb" type="number" value="${g.carb}"></div>
+      <div class="fg"><label>Sucres max (g)</label><input id="g_sugar" type="number" value="${g.sugar}"></div>
+      <div class="fg"><label>Lipides (g)</label><input id="g_fat" type="number" value="${g.fat}"></div>
+      <div class="fg"><label>Fibres (g)</label><input id="g_fiber" type="number" value="${g.fiber}"></div>
+      <div class="fg"><label>Sel max (g)</label><input id="g_salt" type="number" step="0.5" value="${g.salt}"></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%; margin-top:8px;" onclick="saveMealGoals()">Enregistrer</button>
+  `);
+}
+
+function saveMealGoals() {
+  ['kcal','prot','carb','sugar','fat','fiber','salt'].forEach(k => {
+    state.meals.goals[k] = parseFloat(document.getElementById('g_'+k).value) || 0;
+  });
+  saveState(); closeModal(); renderMeals(); toast('Objectifs mis à jour !');
+}
+
+function openAddMealEntryModal(dayIdx, slotId) {
+  const foodOpts = state.meals.foods.map(f => `<option value="food:${f.id}">${esc(f.name)} (${Math.round(f.kcal)} kcal/100g)</option>`).join('');
+  const recOpts = state.meals.recipes.map(r => {
+    const t = calcRecipeTotals(r);
+    return `<option value="recipe:${r.id}">${r.isSauce?'🧪':'🥣'} ${esc(r.name)} (${Math.round(t.grams)}g = ${Math.round(t.kcal)} kcal)</option>`;
+  }).join('');
+
+  openModal(`Ajouter (${DAYS[dayIdx]})`, `
+    <div class="fg">
+      <label>Aliment ou Recette / Sauce</label>
+      <select id="me_item" onchange="updateMealPreview()">
+        <optgroup label="Recettes & Sauces">${recOpts}</optgroup>
+        <optgroup label="Aliments (pour 100g)">${foodOpts}</optgroup>
+      </select>
+    </div>
+    <div class="fg">
+      <label>Grammage consommé (g) — laisse vide pour recette entière</label>
+      <input type="number" id="me_grams" value="100" oninput="updateMealPreview()" />
+    </div>
+    <div class="card" id="me_preview" style="background:var(--bg); font-size:0.8rem;"></div>
+    <button class="btn btn-accent" style="width:100%;" onclick="confirmAddMealEntry(${dayIdx},'${slotId}')">Ajouter au repas</button>
+  `);
+  updateMealPreview();
+}
+
+function updateMealPreview() {
+  const val = document.getElementById('me_item').value;
+  const [type, refId] = val.split(':');
+  const gInp = document.getElementById('me_grams');
+  let grams = parseFloat(gInp.value);
+  if (type === 'recipe' && isNaN(grams)) grams = calcRecipeTotals(getRecipe(refId)).grams;
+  const m = calcEntryMacros({ type, refId, grams: grams || 0 });
+  document.getElementById('me_preview').innerHTML = `Apport calculé : <strong>${Math.round(m.kcal)} kcal</strong> • P: ${m.prot.toFixed(1)}g • G: ${m.carb.toFixed(1)}g • L: ${m.fat.toFixed(1)}g`;
+}
+
+function confirmAddMealEntry(dayIdx, slotId) {
+  const val = document.getElementById('me_item').value;
+  const [type, refId] = val.split(':');
+  let grams = parseFloat(document.getElementById('me_grams').value);
+  if (type === 'recipe' && (!grams || isNaN(grams))) grams = Math.round(calcRecipeTotals(getRecipe(refId)).grams);
+  if (!grams || grams <= 0) return alert('Entre un grammage valide.');
+  const dKey = String(dayIdx);
+  if (!state.meals.plan[dKey]) state.meals.plan[dKey] = {};
+  if (!state.meals.plan[dKey][slotId]) state.meals.plan[dKey][slotId] = [];
+  state.meals.plan[dKey][slotId].push({ type, refId, grams });
+  saveState(); closeModal(); renderMeals(); toast('Ajouté au planning !');
+}
+
+function openFoodModal(prefill={}) {
+  openModal('Ajouter un aliment (pour 100g)', `
+    <div class="fg"><label>Nom</label><input id="nf_name" value="${esc(prefill.name||'')}" placeholder="Ex: Riz complet"></div>
+    <div class="grid-2">
+      <div class="fg"><label>Calories (kcal)</label><input id="nf_kcal" type="number" step="0.1" value="${prefill.kcal??''}"></div>
+      <div class="fg"><label>Protéines (g)</label><input id="nf_prot" type="number" step="0.1" value="${prefill.prot??''}"></div>
+      <div class="fg"><label>Glucides (g)</label><input id="nf_carb" type="number" step="0.1" value="${prefill.carb??''}"></div>
+      <div class="fg"><label>dont Sucres (g)</label><input id="nf_sugar" type="number" step="0.1" value="${prefill.sugar??0}"></div>
+      <div class="fg"><label>Lipides (g)</label><input id="nf_fat" type="number" step="0.1" value="${prefill.fat??''}"></div>
+      <div class="fg"><label>Fibres (g)</label><input id="nf_fiber" type="number" step="0.1" value="${prefill.fiber??0}"></div>
+      <div class="fg"><label>Sel (g)</label><input id="nf_salt" type="number" step="0.01" value="${prefill.salt??0}"></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveNewFood()">Enregistrer dans ma banque</button>
+  `);
+}
+
+function saveNewFood() {
+  const name = document.getElementById('nf_name').value.trim();
+  const kcal = parseFloat(document.getElementById('nf_kcal').value);
+  if (!name || isNaN(kcal)) return alert('Nom et kcal requis.');
+  state.meals.foods.unshift({
+    id: 'f_' + Date.now(),
+    name,
+    kcal,
+    prot: parseFloat(document.getElementById('nf_prot').value) || 0,
+    carb: parseFloat(document.getElementById('nf_carb').value) || 0,
+    sugar: parseFloat(document.getElementById('nf_sugar').value) || 0,
+    fat: parseFloat(document.getElementById('nf_fat').value) || 0,
+    fiber: parseFloat(document.getElementById('nf_fiber').value) || 0,
+    salt: parseFloat(document.getElementById('nf_salt').value) || 0
+  });
+  saveState(); closeModal(); renderMeals(); toast(name + ' ajouté !');
+}
+
+/* --- SCANNER EAN-13 + OPENFOODFACTS --- */
+function openScanFoodModal() {
+  openModal('Scanner / Chercher OpenFoodFacts', `
+    <div id="scannerBox"><video id="scannerVideo" playsinline autoplay muted></video></div>
+    <button class="btn btn-accent" style="width:100%; margin-bottom:10px;" onclick="startBarcodeScanner()">📷 Activer la caméra (Code-barres)</button>
+    <div class="fg">
+      <label>Ou entre le numéro du code-barres (EAN) / nom du produit</label>
+      <div style="display:flex; gap:6px;">
+        <input id="offQuery" placeholder="Ex: 3017620422003 ou Skyr Danone" />
+        <button class="btn btn-ghost" onclick="searchOpenFoodFacts()">Chercher</button>
+      </div>
+    </div>
+    <div id="offResults" style="max-height:240px; overflow-y:auto;"></div>
+  `);
+}
+
+async function startBarcodeScanner() {
+  const box = document.getElementById('scannerBox');
+  const video = document.getElementById('scannerVideo');
+  const out = document.getElementById('offResults');
+
+  if (!('BarcodeDetector' in window)) {
+    out.innerHTML = '<div class="card muted">Ton navigateur/APK ne supporte pas BarcodeDetector en direct. Saisis les chiffres du code-barres ou le nom juste au-dessus !</div>';
+    return;
+  }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = scanStream;
+    box.style.display = 'block';
+    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'qr_code'] });
+    scanTimer = setInterval(async () => {
+      if (video.readyState < 2) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes.length) {
+          const code = codes[0].rawValue;
+          stopScanner();
+          document.getElementById('offQuery').value = code;
+          toast('Code détecté : ' + code);
+          fetchOFFByBarcode(code);
+        }
+      } catch (e) {}
+    }, 350);
+  } catch (err) {
+    out.innerHTML = `<div class="card muted">Caméra bloquée par le convertisseur APK ou refusée (${esc(err.message)}). Utilise la recherche par code-barres ou nom juste au-dessus !</div>`;
+  }
+}
+
+function stopScanner() {
+  if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  const box = document.getElementById('scannerBox');
+  if (box) box.style.display = 'none';
+}
+
+function mapOFFProduct(p) {
+  const n = p.nutriments || {};
+  return {
+    name: (p.product_name_fr || p.product_name || 'Produit').trim() + (p.brands ? ` (${p.brands.split(',')[0]})` : ''),
+    kcal: Math.round(n['energy-kcal_100g'] || (n['energy_100g'] ? n['energy_100g']/4.184 : 0)),
+    prot: +(n.proteins_100g || 0).toFixed(1),
+    carb: +(n.carbohydrates_100g || 0).toFixed(1),
+    sugar: +(n.sugars_100g || 0).toFixed(1),
+    fat: +(n.fat_100g || 0).toFixed(1),
+    fiber: +(n.fiber_100g || 0).toFixed(1),
+    salt: +(n.salt_100g || 0).toFixed(2)
+  };
+}
+
+async function fetchOFFByBarcode(code) {
+  const out = document.getElementById('offResults');
+  out.innerHTML = '<div class="muted">Recherche OpenFoodFacts...</div>';
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
+    const j = await r.json();
+    if (j.status !== 1 || !j.product) {
+      out.innerHTML = '<div class="card muted">Produit introuvable sur OpenFoodFacts.</div>';
+      return;
+    }
+    const item = mapOFFProduct(j.product);
+    openFoodModal(item);
+  } catch (e) {
+    out.innerHTML = '<div class="card muted">Erreur réseau (Internet requis pour OpenFoodFacts).</div>';
+  }
+}
+
+async function searchOpenFoodFacts() {
+  const q = document.getElementById('offQuery').value.trim();
+  if (!q) return;
+  if (/^\d{8,14}$/.test(q)) return fetchOFFByBarcode(q);
+  const out = document.getElementById('offResults');
+  out.innerHTML = '<div class="muted">Recherche en ligne...</div>';
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6`);
+    const j = await r.json();
+    const prods = (j.products || []).filter(p => p.product_name || p.product_name_fr);
+    if (!prods.length) { out.innerHTML = '<div class="muted">Aucun résultat.</div>'; return; }
+    window._offTemp = prods.map(mapOFFProduct);
+    out.innerHTML = window._offTemp.map((item, i) => `
+      <div class="card" style="padding:10px; margin-bottom:8px;">
+        <div class="card-row">
+          <div>
+            <strong style="font-size:0.84rem;">${esc(item.name)}</strong>
+            <div class="muted" style="font-size:0.72rem;">${item.kcal} kcal • P:${item.prot}g G:${item.carb}g L:${item.fat}g</div>
+          </div>
+          <button class="btn btn-accent btn-sm" onclick="openFoodModal(window._offTemp[${i}])">+ Importer</button>
+        </div>
+      </div>
+    `).join('');
+  } catch (e) {
+    out.innerHTML = '<div class="card muted">Erreur réseau (Internet requis).</div>';
+  }
+}
+
+/* --- RECETTES & ASSISTANT SAUCES --- */
+let tempRecipeItems = [];
+function openRecipeModal() {
+  tempRecipeItems = [];
+  const opts = state.meals.foods.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+  openModal('Créer une recette', `
+    <div class="fg"><label>Nom du plat</label><input id="nr_name" placeholder="Ex: Bowl Riz Poulet Avocat"></div>
+    <div class="grid-2" style="margin-bottom:8px;">
+      <select id="nr_food">${opts}</select>
+      <div style="display:flex; gap:6px;">
+        <input id="nr_grams" type="number" value="100" placeholder="g">
+        <button class="btn btn-ghost" onclick="addTempRecipeItem()">+</button>
+      </div>
+    </div>
+    <div id="nr_list" class="card" style="background:var(--bg); font-size:0.8rem; min-height:44px;">Ajoute des ingrédients...</div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveNewRecipe(false)">Enregistrer la recette</button>
+  `);
+}
+
+function addTempRecipeItem() {
+  const foodId = document.getElementById('nr_food').value;
+  const grams = parseFloat(document.getElementById('nr_grams').value) || 0;
+  if (grams <= 0) return;
+  tempRecipeItems.push({ foodId, grams });
+  const tot = calcRecipeTotals({ items: tempRecipeItems });
+  document.getElementById('nr_list').innerHTML = tempRecipeItems.map((it, idx) => `
+    <div class="card-row" style="padding:3px 0;">
+      <span>${esc(getFood(it.foodId)?.name)} (${it.grams}g)</span>
+      <button class="btn btn-danger btn-sm" onclick="tempRecipeItems.splice(${idx},1);addTempRecipeItem()">✕</button>
+    </div>
+  `).join('') + `<div style="margin-top:6px; font-weight:800; color:var(--pastel-mint);">Total (${Math.round(tot.grams)}g) : ${Math.round(tot.kcal)} kcal • P:${tot.prot.toFixed(0)}g G:${tot.carb.toFixed(0)}g L:${tot.fat.toFixed(0)}g</div>`;
+}
+
+function saveNewRecipe(isSauce) {
+  const name = document.getElementById('nr_name').value.trim();
+  if (!name || !tempRecipeItems.length) return alert('Nom et au moins 1 ingrédient requis.');
+  state.meals.recipes.unshift({ id: 'r_' + Date.now(), name, isSauce, items: [...tempRecipeItems] });
+  saveState(); closeModal(); renderMeals(); toast('Recette enregistrée !');
+}
+
+function openSauceAssistantModal() {
+  openModal('🧪 Assistant Sauces & Doses', `
+    <p class="muted" style="margin-bottom:8px;">Décris ta sauce avec tes doses ménagères (càs, càc, ml, g). Je convertis en grammes et je calcule ta portion exacte !</p>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+      <button class="btn btn-ghost btn-sm" onclick="setSauceEx('2 cas huile olive, 1 cas vinaigre balsamique, 1 cac moutarde')">Vinaigrette</button>
+      <button class="btn btn-ghost btn-sm" onclick="setSauceEx('100g yaourt, 1 cas citron, 1 cac moutarde')">Sauce Yaourt</button>
+      <button class="btn btn-ghost btn-sm" onclick="setSauceEx('2 cas sauce soja, 1 cac miel, 1 cac huile olive')">Soja-Miel</button>
+    </div>
+    <div class="fg">
+      <label>Ingrédients de ta sauce</label>
+      <textarea id="sauceTxt" rows="3" placeholder="Ex: 2 cas huile d'olive, 1 cas vinaigre balsamique, 1 cac moutarde, 10g miel"></textarea>
+    </div>
+    <div class="grid-2" style="margin-bottom:10px;">
+      <div class="fg"><label>Nom (pour sauvegarder)</label><input id="sauceName" value="Ma Sauce Maison"></div>
+      <div class="fg"><label>Dose mise dans ton assiette (g)</label><input id="saucePortion" type="number" value="20" oninput="analyzeSauceLocal()"></div>
+    </div>
+    <div style="display:flex; gap:6px; margin-bottom:10px;">
+      <button class="btn btn-accent" style="flex:1;" onclick="analyzeSauceLocal()">⚡ Calculer</button>
+      ${state.settings.aiKey ? `<button class="btn btn-ghost" style="border-color:var(--pastel-lav); color:var(--pastel-lav);" onclick="analyzeSauceOnlineAI()">✨ IA En Ligne</button>` : ''}
+    </div>
+    <div id="sauceResult"></div>
+  `);
+}
+
+function setSauceEx(t) {
+  document.getElementById('sauceTxt').value = t;
+  analyzeSauceLocal();
+}
+
+function normalizeStr(s) {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function analyzeSauceLocal() {
+  const txt = document.getElementById('sauceTxt').value;
+  if (!txt.trim()) return;
+  const parts = txt.split(/[,;\n+]/).map(s => s.trim()).filter(Boolean);
+  const parsedItems = [];
+  const unmatched = [];
+
+  parts.forEach(part => {
+    const norm = normalizeStr(part);
+    const m = norm.match(/(\d+(?:[.,]\d+)?)\s*(cas|c\.a\.s|cs|cuillere[s]? a soupe|cac|c\.a\.c|cc|cuillere[s]? a cafe|g|gr|ml|cl)?\s*(.*)/);
+    if (!m) { unmatched.push(part); return; }
+    const qty = parseFloat(m[1].replace(',', '.'));
+    const unit = (m[2] || 'g').toLowerCase();
+    const ingTxt = m[3].replace(/^(de |d'|du |des )/, '').trim();
+
+    // Trouver aliment correspondant
+    const words = ingTxt.split(/\s+/).filter(w => w.length >= 3);
+    let best = null, bestScore = 0;
+    state.meals.foods.forEach(f => {
+      const fn = normalizeStr(f.name);
+      let sc = 0;
+      words.forEach(w => { if (fn.includes(w)) sc++; });
+      if (sc > bestScore) { bestScore = sc; best = f; }
+    });
+
+    if (!best) { unmatched.push(part); return; }
+
+    let grams = qty;
+    const isOil = normalizeStr(best.name).includes('huile');
+    const isHoney = normalizeStr(best.name).includes('miel');
+    if (unit.includes('cas') || unit === 'cs' || unit.includes('soupe')) grams = qty * (isOil ? 13.5 : isHoney ? 20 : 15);
+    else if (unit.includes('cac') || unit === 'cc' || unit.includes('cafe')) grams = qty * (isOil ? 4.5 : isHoney ? 7 : 5);
+    else if (unit === 'cl') grams = qty * 10;
+
+    parsedItems.push({ foodId: best.id, grams: Math.round(grams * 10) / 10 });
+  });
+
+  window._sauceItems = parsedItems;
+  const tot = calcRecipeTotals({ items: parsedItems });
+  const portionG = Math.min(tot.grams || 0, parseFloat(document.getElementById('saucePortion').value) || tot.grams);
+  const ratio = tot.grams > 0 ? portionG / tot.grams : 0;
+
+  document.getElementById('sauceResult').innerHTML = `
+    <div class="card" style="background:var(--bg); font-size:0.82rem;">
+      <div><strong>Total préparé (${Math.round(tot.grams)}g) :</strong> ${Math.round(tot.kcal)} kcal</div>
+      <div style="color:var(--pastel-mint); font-weight:800; margin:6px 0;">
+        Pour ta portion de ${Math.round(portionG)}g (${Math.round(ratio*100)}%) :
+        ${Math.round(tot.kcal*ratio)} kcal • P:${(tot.prot*ratio).toFixed(1)}g • G:${(tot.carb*ratio).toFixed(1)}g • L:${(tot.fat*ratio).toFixed(1)}g
+      </div>
+      <div class="muted" style="font-size:0.74rem;">
+        Reconnus : ${parsedItems.map(i => `${esc(getFood(i.foodId).name)} (${i.grams}g)`).join(', ') || 'Aucun'}
+        ${unmatched.length ? `<br><span style="color:var(--danger);">Non reconnus : ${esc(unmatched.join(', '))}</span>` : ''}
+      </div>
+      ${parsedItems.length ? `<div class="grid-2" style="margin-top:10px;">
+        <button class="btn btn-ghost btn-sm" onclick="saveSauceAsRecipe()">💾 Sauver en sauce</button>
+        <button class="btn btn-accent btn-sm" onclick="addSauceToToday(${Math.round(portionG)})">+ Repas du jour</button>
+      </div>` : ''}
+    </div>
+  `;
+}
+
+async function analyzeSauceOnlineAI() {
+  const txt = document.getElementById('sauceTxt').value.trim();
+  const key = state.settings.aiKey.trim();
+  if (!txt || !key) return;
+  const out = document.getElementById('sauceResult');
+  out.innerHTML = '<div class="muted">✨ Analyse IA en ligne en cours...</div>';
+  const prompt = `Calcule les valeurs nutritionnelles totales de cette sauce: "${txt}". Réponds STRICTEMENT en JSON sans markdown avec les clés: grams (nombre total en g), kcal, prot, carb, sugar, fat, fiber, salt.`;
+  try {
+    let raw = '';
+    if (state.settings.aiProvider === 'gemini') {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ contents:[{ parts:[{ text: prompt }] }] })
+      });
+      const j = await r.json();
+      raw = j.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    } else {
+      const url = state.settings.aiProvider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
+      const model = state.settings.aiProvider === 'groq' ? 'llama-3.1-8b-instant' : 'gpt-4o-mini';
+      const r = await fetch(url, {
+        method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+        body: JSON.stringify({ model, messages:[{role:'user', content: prompt}] })
+      });
+      const j = await r.json();
+      raw = j.choices?.[0]?.message?.content || '';
+    }
+    const clean = raw.replace(/```json|```/g,'').trim();
+    const d = JSON.parse(clean);
+    const portionG = parseFloat(document.getElementById('saucePortion').value) || d.grams;
+    const ratio = d.grams > 0 ? portionG / d.grams : 1;
+    window._aiSaucePortion = {
+      name: document.getElementById('sauceName').value || 'Sauce IA',
+      grams: portionG,
+      macros: {
+        kcal: d.kcal*ratio, prot: d.prot*ratio, carb: d.carb*ratio,
+        sugar: (d.sugar||0)*ratio, fat: d.fat*ratio, fiber: (d.fiber||0)*ratio, salt: (d.salt||0)*ratio
+      }
+    };
+    out.innerHTML = `<div class="card" style="background:var(--bg); font-size:0.82rem;">
+      <div><strong>✨ IA (Total ${Math.round(d.grams)}g) :</strong> ${Math.round(d.kcal)} kcal</div>
+      <div style="color:var(--pastel-lav); font-weight:800; margin:6px 0;">
+        Ta portion (${Math.round(portionG)}g) : ${Math.round(window._aiSaucePortion.macros.kcal)} kcal • P:${window._aiSaucePortion.macros.prot.toFixed(1)}g G:${window._aiSaucePortion.macros.carb.toFixed(1)}g L:${window._aiSaucePortion.macros.fat.toFixed(1)}g
+      </div>
+      <button class="btn btn-accent btn-sm" style="width:100%;" onclick="addAISauceToToday()">+ Ajouter au repas du jour</button>
+    </div>`;
+  } catch (e) {
+    out.innerHTML = '<div class="card muted">Erreur IA en ligne (vérifie ta clé ou utilise le bouton ⚡ Calculer local).</div>';
+  }
+}
+
+function saveSauceAsRecipe() {
+  if (!window._sauceItems?.length) return;
+  const name = document.getElementById('sauceName').value.trim() || 'Sauce Maison';
+  state.meals.recipes.unshift({ id: 'r_' + Date.now(), name, isSauce: true, items: window._sauceItems });
+  saveState(); closeModal(); renderMeals(); toast('Sauce sauvegardée !');
+}
+
+function addSauceToToday(portionG) {
+  if (!window._sauceItems?.length) return;
+  const name = document.getElementById('sauceName').value.trim() || 'Sauce Maison';
+  const rec = { id: 'r_' + Date.now(), name, isSauce: true, items: window._sauceItems };
+  state.meals.recipes.unshift(rec);
+  const dKey = String(state.meals.selectedDay);
+  const slot = state.meals.activeSlots[0] || 'midi';
+  if (!state.meals.plan[dKey][slot]) state.meals.plan[dKey][slot] = [];
+  state.meals.plan[dKey][slot].push({ type: 'recipe', refId: rec.id, grams: portionG });
+  saveState(); closeModal(); renderMeals(); toast(`Sauce ajoutée (${slot}) !`);
+}
+
+function addAISauceToToday() {
+  const s = window._aiSaucePortion;
+  if (!s) return;
+  const dKey = String(state.meals.selectedDay);
+  const slot = state.meals.activeSlots[0] || 'midi';
+  if (!state.meals.plan[dKey][slot]) state.meals.plan[dKey][slot] = [];
+  state.meals.plan[dKey][slot].push({ type: 'custom', name: s.name, grams: s.grams, macros: s.macros });
+  saveState(); closeModal(); renderMeals(); toast('Sauce IA ajoutée !');
+}
+
+/* ============================================================================
+   2. BUDGET PRÉVISIONNEL & ABONNEMENTS
+============================================================================ */
+function calcBudgetStats() {
+  const subsMonthly = state.budget.subs.filter(s => s.active).reduce((sum, s) => sum + (s.cycle === 'yearly' ? s.price / 12 : s.price), 0);
+  const items = state.budget.items;
+  const pendingIncome = items.filter(i => i.type === 'income' && !i.done).reduce((s, i) => s + i.amount, 0);
+  const pendingOut = items.filter(i => i.type !== 'income' && !i.done).reduce((s, i) => s + i.amount, 0);
+  const totalOutAll = items.filter(i => i.type !== 'income').reduce((s, i) => s + i.amount, 0) + subsMonthly;
+  const totalInAll = items.filter(i => i.type === 'income').reduce((s, i) => s + i.amount, 0);
+  const projectedEnd = state.budget.currentBalance + pendingIncome - pendingOut - subsMonthly;
+  const now = new Date();
+  const daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
+  return { subsMonthly, pendingIncome, pendingOut, totalOutAll, totalInAll, projectedEnd, daysLeft, perDay: projectedEnd / daysLeft };
+}
+
+function renderBudget() {
+  const sub = subTabs.budget;
+  const el = document.getElementById('budget-body');
+  const st = calcBudgetStats();
+
+  if (sub === 'forecast') {
+    const byCat = { Besoins:0, Envies:0, Épargne:0, Abos:st.subsMonthly };
+    state.budget.items.filter(i => i.type !== 'income').forEach(i => {
+      byCat[i.category] = (byCat[i.category] || 0) + i.amount;
+    });
+
+    el.innerHTML = `
+      <div class="card" style="background:linear-gradient(135deg, var(--surface), var(--surface-2));">
+        <div class="card-row">
+          <div>
+            <div class="muted" style="font-size:0.74rem; text-transform:uppercase; font-weight:800;">Solde bancaire actuel</div>
+            <div style="font-size:1.75rem; font-weight:900;">${state.budget.currentBalance.toFixed(2)} €</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="editBalance()">✏️ Modifier</button>
+        </div>
+        <div class="grid-2" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+          <div>
+            <div class="muted" style="font-size:0.72rem;">Prévision fin de mois</div>
+            <div style="font-size:1.2rem; font-weight:900; color:${st.projectedEnd>=0?'var(--pastel-mint)':'var(--danger)'};">${st.projectedEnd.toFixed(2)} €</div>
+          </div>
+          <div>
+            <div class="muted" style="font-size:0.72rem;">Budget dispo / jour (${st.daysLeft}j)</div>
+            <div style="font-size:1.2rem; font-weight:900; color:var(--pastel-sky);">${st.perDay.toFixed(1)} €/j</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-3">
+        <div class="kpi"><div class="lbl">À recevoir</div><div class="val" style="color:var(--pastel-mint); font-size:1rem;">+${st.pendingIncome.toFixed(0)}€</div></div>
+        <div class="kpi"><div class="lbl">Dép. prévues</div><div class="val" style="color:var(--pastel-rose); font-size:1rem;">-${st.pendingOut.toFixed(0)}€</div></div>
+        <div class="kpi"><div class="lbl">Abos / mois</div><div class="val" style="color:var(--pastel-lav); font-size:1rem;">-${st.subsMonthly.toFixed(1)}€</div></div>
+      </div>
+
+      <div class="card">
+        <div class="section-lbl" style="margin-top:0;">Répartition mensuelle</div>
+        ${svgDonut([
+          { label:'Besoins', value:byCat.Besoins||0, color:'var(--pastel-sky)', display: (byCat.Besoins||0).toFixed(0)+'€' },
+          { label:'Envies', value:byCat.Envies||0, color:'var(--pastel-peach)', display: (byCat.Envies||0).toFixed(0)+'€' },
+          { label:'Abonnements', value:byCat.Abos||0, color:'var(--pastel-lav)', display: (byCat.Abos||0).toFixed(1)+'€' },
+          { label:'Épargne', value:byCat['Épargne']||0, color:'var(--pastel-mint)', display: (byCat['Épargne']||0).toFixed(0)+'€' }
+        ])}
+      </div>
+
+      <div class="card-row" style="margin-bottom:10px;">
+        <strong>Opérations prévues & passées</strong>
+        <button class="btn btn-accent btn-sm" onclick="openBudgetItemModal()">+ Opération</button>
+      </div>
+      ${state.budget.items.map(it => {
+        const isInc = it.type === 'income';
+        return `<div class="card" style="padding:11px 13px;">
+          <div class="card-row">
+            <div style="display:flex; align-items:center; gap:10px; cursor:pointer;" onclick="toggleBudgetDone('${it.id}')">
+              <span style="font-size:1.1rem;">${it.done ? '✅' : '⏳'}</span>
+              <div>
+                <div style="font-weight:700; ${it.done?'opacity:0.65;':''}">${esc(it.title)}</div>
+                <div class="muted" style="font-size:0.72rem;">${esc(it.category)} • Le ${it.day||1} • ${it.done?'Passé en banque':'Prévu'}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <strong style="color:${isInc?'var(--pastel-mint)':'var(--text)'};">${isInc?'+':'-'}${it.amount.toFixed(2)}€</strong>
+              <button class="btn btn-danger btn-sm" onclick="deleteBudgetItem('${it.id}')">✕</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    `;
+  }
+  else {
+    const activeSubs = state.budget.subs.filter(s => s.active);
+    const totalYearly = activeSubs.reduce((sum, s) => sum + (s.cycle === 'yearly' ? s.price : s.price * 12), 0);
+    el.innerHTML = `
+      <div class="kpi-2">
+        <div class="kpi"><div class="lbl">Coût mensuel lissé</div><div class="val" style="color:var(--pastel-lav);">${st.subsMonthly.toFixed(2)} €</div><div class="sub">Déduit du budget</div></div>
+        <div class="kpi"><div class="lbl">Coût à l'année</div><div class="val">${totalYearly.toFixed(0)} €</div><div class="sub">${activeSubs.length} abo(s) actif(s)</div></div>
+      </div>
+      <button class="btn btn-accent" style="width:100%; margin-bottom:12px;" onclick="openSubModal()">+ Ajouter un abonnement</button>
+      ${state.budget.subs.map(s => {
+        const monthly = s.cycle === 'yearly' ? s.price / 12 : s.price;
+        return `<div class="card" style="padding:12px; opacity:${s.active?1:0.55};">
+          <div class="card-row">
+            <div>
+              <strong>${esc(s.name)}</strong>
+              <div class="muted" style="font-size:0.74rem;">${s.cycle==='yearly'?`${s.price.toFixed(2)}€/an (${monthly.toFixed(2)}€/mois)`:`${s.price.toFixed(2)}€/mois`} • Le ${s.day}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-ghost btn-sm" onclick="toggleSub('${s.id}')">${s.active?'Actif':'Pause'}</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteSub('${s.id}')">✕</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    `;
+  }
+}
+
+function editBalance() {
+  openModal('Solde bancaire actuel', `
+    <div class="fg"><label>Combien as-tu actuellement sur ton compte (€) ?</label><input id="nb_bal" type="number" step="0.01" value="${state.budget.currentBalance}"></div>
+    <button class="btn btn-accent" style="width:100%;" onclick="state.budget.currentBalance=parseFloat(document.getElementById('nb_bal').value)||0;saveState();closeModal();renderBudget();">Mettre à jour</button>
+  `);
+}
+
+function toggleBudgetDone(id) {
+  const it = state.budget.items.find(x => x.id === id);
+  if (it) { it.done = !it.done; saveState(); renderBudget(); }
+}
+function deleteBudgetItem(id) {
+  state.budget.items = state.budget.items.filter(x => x.id !== id);
+  saveState(); renderBudget();
+}
+
+function openBudgetItemModal() {
+  openModal('Nouvelle opération prévue', `
+    <div class="fg"><label>Intitulé</label><input id="bi_title" placeholder="Ex: Assurance, Prime, Restaurant"></div>
+    <div class="grid-2">
+      <div class="fg"><label>Montant (€)</label><input id="bi_amt" type="number" step="0.01"></div>
+      <div class="fg"><label>Type</label><select id="bi_type"><option value="expense">Dépense prévue</option><option value="fixed">Charge fixe</option><option value="saving">Épargne</option><option value="income">Revenu (+)</option></select></div>
+      <div class="fg"><label>Catégorie</label><select id="bi_cat"><option value="Besoins">Besoins</option><option value="Envies">Envies</option><option value="Épargne">Épargne</option><option value="Revenu">Revenu</option></select></div>
+      <div class="fg"><label>Jour du mois</label><input id="bi_day" type="number" min="1" max="31" value="15"></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveBudgetItem()">Ajouter</button>
+  `);
+}
+
+function saveBudgetItem() {
+  const title = document.getElementById('bi_title').value.trim();
+  const amount = parseFloat(document.getElementById('bi_amt').value);
+  if (!title || isNaN(amount)) return alert('Titre et montant requis.');
+  state.budget.items.push({
+    id: 'b_' + Date.now(), title, amount,
+    type: document.getElementById('bi_type').value,
+    category: document.getElementById('bi_cat').value,
+    day: parseInt(document.getElementById('bi_day').value) || 1,
+    done: false
+  });
+  saveState(); closeModal(); renderBudget(); toast('Opération ajoutée !');
+}
+
+function openSubModal() {
+  openModal('Nouvel abonnement', `
+    <div class="fg"><label>Nom</label><input id="ns_name" placeholder="Ex: Spotify, Netflix, iCloud"></div>
+    <div class="grid-3">
+      <div class="fg"><label>Prix (€)</label><input id="ns_price" type="number" step="0.01"></div>
+      <div class="fg"><label>Cycle</label><select id="ns_cycle"><option value="monthly">Mensuel</option><option value="yearly">Annuel</option></select></div>
+      <div class="fg"><label>Jour</label><input id="ns_day" type="number" min="1" max="31" value="1"></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveSub()">Ajouter</button>
+  `);
+}
+
+function saveSub() {
+  const name = document.getElementById('ns_name').value.trim();
+  const price = parseFloat(document.getElementById('ns_price').value);
+  if (!name || isNaN(price)) return alert('Nom et prix requis.');
+  state.budget.subs.push({
+    id: 'sub_' + Date.now(), name, price,
+    cycle: document.getElementById('ns_cycle').value,
+    day: parseInt(document.getElementById('ns_day').value) || 1,
+    active: true
+  });
+  saveState(); closeModal(); renderBudget(); toast('Abonnement ajouté !');
+}
+
+function toggleSub(id) {
+  const s = state.budget.subs.find(x => x.id === id);
+  if (s) { s.active = !s.active; saveState(); renderBudget(); }
+}
+function deleteSub(id) {
+  state.budget.subs = state.budget.subs.filter(x => x.id !== id);
+  saveState(); renderBudget();
+}
+
+/* ============================================================================
+   3. MUSCU (RÈGLE % + RESET AUTO) & CORPS / COMPO CORPORELLE
+============================================================================ */
+function getProgressionAdvice(ex) {
+  if (ex.assisted) {
+    const diff = Math.abs(ex.nextWeight - ex.weight);
+    return {
+      pctLabel: `-${diff.toFixed(1)} kg d'aide`,
+      rule: diff >= 2.5 ? '3-4×12-14 propres (2 séances)' : '3-4×10-12 propres (2 séances)'
+    };
+  }
+  const base = Math.abs(ex.weight) || 1;
+  const pct = ((ex.nextWeight - ex.weight) / base) * 100;
+  let rule = '3-4×10-12 reps (2 séances)';
+  if (pct >= 15) rule = '4×14-15 reps (ou 1 série test lourde) × 2 séances';
+  else if (pct >= 8) rule = '4×12-13 reps propres (2 séances)';
+  return { pctLabel: `+${pct.toFixed(1)}%`, rule };
+}
+
+function renderMuscu() {
+  const sub = subTabs.muscu;
+  const el = document.getElementById('muscu-body');
+
+  if (sub === 'workouts') {
+    const f = state.muscu.filter;
+    const list = f === 'ALL' ? state.muscu.exercises : state.muscu.exercises.filter(e => e.session === f);
+    const std = list.filter(e => !e.assisted);
+    const ready = list.filter(e => e.sessionsDone[0] && e.sessionsDone[1]).length;
+
+    el.innerHTML = `
+      <div class="kpi-3">
+        <div class="kpi"><div class="lbl">Exos suivis</div><div class="val">${list.length}</div></div>
+        <div class="kpi"><div class="lbl">Prêts +kg</div><div class="val" style="color:var(--pastel-amber);">${ready}</div></div>
+        <div class="kpi"><div class="lbl">PR DC</div><div class="val" style="color:var(--pastel-sky);">${state.muscu.exercises.find(e=>e.id==='dc')?.pr || 55}kg</div></div>
+      </div>
+
+      <div class="subtabs">
+        ${['ALL','PEC','DB','JAMBES','ABDOS'].map(k => `<button class="subtab ${f===k?'active':''}" onclick="state.muscu.filter='${k}';saveState();renderMuscu()">${k==='ALL'?'Tout':k}</button>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-row" style="margin-bottom:6px;">
+          <strong style="font-size:0.84rem;">Charges actuelles vs Cible (kg)</strong>
+          <button class="btn btn-accent btn-sm" onclick="openAddExModal()">+ Exo</button>
+        </div>
+        ${svgBarChart(std.map(e=>e.name.split('(')[0].trim()), std.map(e=>e.weight), std.map(e=>e.nextWeight), 'var(--pastel-sky)', 'rgba(253,230,138,0.45)', 'kg')}
+      </div>
+
+      ${list.map(ex => {
+        const adv = getProgressionAdvice(ex);
+        const isReady = ex.sessionsDone[0] && ex.sessionsDone[1];
+        const unit = ex.unitSuffix || 'kg';
+        return `<div class="card" style="border-color:${isReady?'var(--pastel-amber)':'var(--border)'};">
+          <div class="card-row">
+            <div>
+              <strong>${esc(ex.name)}</strong>
+              <div class="muted" style="font-size:0.72rem;">${esc(ex.muscle)} • <span style="color:var(--pastel-lav);">${esc(ex.session)}</span></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <button class="btn btn-ghost btn-sm" onclick="adjustExWeight('${ex.id}', -${ex.step||2.5})">-</button>
+              <strong style="min-width:62px; text-align:center;">${ex.weight} ${unit}</strong>
+              <button class="btn btn-ghost btn-sm" onclick="adjustExWeight('${ex.id}', ${ex.step||2.5})">+</button>
+            </div>
+          </div>
+
+          <div style="margin-top:10px; padding:9px 11px; border-radius:10px; background:var(--surface-2); font-size:0.78rem;">
+            <div>🎯 Saut vers <strong>${ex.nextWeight} ${unit}</strong> (<span style="color:var(--pastel-mint); font-weight:800;">${adv.pctLabel}</span>)</div>
+            <div style="color:var(--pastel-amber); font-weight:700; margin-top:2px;">➔ Valider : ${adv.rule}</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; flex-wrap:wrap; gap:6px;">
+              <div style="display:flex; gap:6px;">
+                <div class="check-pill ${ex.sessionsDone[0]?'done':''}" onclick="toggleExSession('${ex.id}',0)">${ex.sessionsDone[0]?'✓':'○'} S1</div>
+                <div class="check-pill ${ex.sessionsDone[1]?'done':''}" onclick="toggleExSession('${ex.id}',1)">${ex.sessionsDone[1]?'✓':'○'} S2</div>
+              </div>
+              ${isReady ? `<button class="btn btn-accent btn-sm" onclick="levelUpEx('${ex.id}')">🚀 Passer à ${ex.nextWeight} ${unit}</button>` : ''}
+            </div>
+          </div>
+          ${ex.note ? `<div class="muted" style="font-size:0.73rem; margin-top:7px;">💡 ${esc(ex.note)}</div>` : ''}
+        </div>`;
+      }).join('')}
+
+      <button class="btn btn-ghost" style="width:100%;" onclick="copyMuscuSummary()">📋 Copier mon bilan muscu</button>
+    `;
+  }
+  else {
+    const b = state.muscu.body;
+    const logs = b.logs || [];
+    const last = logs[logs.length - 1] || { weight: 70, bf: 15, waist: 80, arm: 35 };
+    const hM = (b.heightCm || 175) / 100;
+    const bmi = last.weight / (hM * hM);
+    const fatKg = last.bf ? last.weight * (last.bf / 100) : 0;
+    const leanKg = last.weight - fatKg;
+    const ffmi = leanKg / (hM * hM);
+    const dcPR = state.muscu.exercises.find(e => e.id === 'dc')?.pr || 55;
+    const ratioDC = dcPR / last.weight;
+    const bmr = (10 * last.weight) + (6.25 * b.heightCm) - (5 * b.age) + (b.sex === 'M' ? 5 : -161);
+    const tdee = Math.round(bmr * (b.activity || 1.55));
+
+    el.innerHTML = `
+      <div class="kpi-2">
+        <div class="kpi"><div class="lbl">Poids / IMC</div><div class="val">${last.weight} kg</div><div class="sub">IMC : ${bmi.toFixed(1)}</div></div>
+        <div class="kpi"><div class="lbl">Masse Maigre / FFMI</div><div class="val" style="color:var(--pastel-mint);">${leanKg.toFixed(1)} kg</div><div class="sub">FFMI : ${ffmi.toFixed(1)} (${last.bf||0}% MG)</div></div>
+        <div class="kpi"><div class="lbl">Ratio Force (DC PR)</div><div class="val" style="color:var(--pastel-sky);">${ratioDC.toFixed(2)}×</div><div class="sub">${dcPR}kg / ${last.weight}kg</div></div>
+        <div class="kpi"><div class="lbl">Besoin (TDEE)</div><div class="val" style="color:var(--pastel-peach);">${tdee} kcal</div><div class="sub"><a href="#" onclick="syncTDEE(${tdee});return false;" style="color:var(--accent);">Envoyer vers Repas</a></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-row" style="margin-bottom:8px;">
+          <strong>Évolution du poids (kg)</strong>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-ghost btn-sm" onclick="openBodyProfileModal()">⚙️ Profil</button>
+            <button class="btn btn-accent btn-sm" onclick="openAddBodyLogModal()">+ Pesée</button>
+          </div>
+        </div>
+        ${svgLineChart(logs.map(l => ({ lbl: l.date.slice(5), v: l.weight })), 'kg')}
+      </div>
+
+      <div class="section-lbl">Historique des mensurations</div>
+      ${[...logs].reverse().map(l => `<div class="card" style="padding:10px 13px;">
+        <div class="card-row">
+          <div>
+            <strong>${l.date}</strong> — ${l.weight} kg ${l.bf?`(${l.bf}% MG)`:''}
+            <div class="muted" style="font-size:0.74rem;">Taille: ${l.waist||'—'} cm • Bras: ${l.arm||'—'} cm</div>
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="deleteBodyLog('${l.id}')">✕</button>
+        </div>
+      </div>`).join('')}
+    `;
+  }
+}
+
+function adjustExWeight(id, delta) {
+  const ex = state.muscu.exercises.find(e => e.id === id);
+  if (!ex) return;
+  ex.weight = Math.round((ex.weight + delta) * 10) / 10;
+  if (ex.assisted && ex.weight > 0) ex.weight = 0;
+  // Réinitialisation automatique des 2 séances dès que le poids change !
+  ex.sessionsDone = [false, false];
+  ex.nextWeight = Math.round((ex.weight + (ex.step || 2.5)) * 10) / 10;
+  if (ex.assisted && ex.nextWeight > 0) ex.nextWeight = 0;
+  saveState(); renderMuscu();
+  toast(`${ex.name} → ${ex.weight}kg (suivi S1/S2 réinitialisé)`);
+}
+
+function toggleExSession(id, idx) {
+  const ex = state.muscu.exercises.find(e => e.id === id);
+  if (!ex) return;
+  ex.sessionsDone[idx] = !ex.sessionsDone[idx];
+  saveState(); renderMuscu();
+}
+
+function levelUpEx(id) {
+  const ex = state.muscu.exercises.find(e => e.id === id);
+  if (!ex) return;
+  const old = ex.weight;
+  ex.weight = ex.nextWeight;
+  ex.nextWeight = Math.round((ex.weight + (ex.step || 2.5)) * 10) / 10;
+  if (ex.assisted && ex.nextWeight > 0) ex.nextWeight = 0;
+  ex.sessionsDone = [false, false];
+  saveState(); renderMuscu();
+  toast(`Bravo ! ${ex.name} : ${old} ➔ ${ex.weight} kg`);
+}
+
+function openAddExModal() {
+  openModal('Nouvel exercice', `
+    <div class="fg"><label>Nom</label><input id="ex_name" placeholder="Ex: Presse à cuisses"></div>
+    <div class="grid-2">
+      <div class="fg"><label>Séance</label><select id="ex_ses"><option>PEC</option><option>DB</option><option>JAMBES</option><option>ABDOS</option></select></div>
+      <div class="fg"><label>Muscle</label><input id="ex_mus" placeholder="Quadriceps"></div>
+      <div class="fg"><label>Poids actuel (kg)</label><input id="ex_w" type="number" step="0.5"></div>
+      <div class="fg"><label>Prochain palier (kg)</label><input id="ex_nw" type="number" step="0.5"></div>
+    </div>
+    <div class="fg"><label>Note</label><input id="ex_note" placeholder="Optionnel"></div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveNewEx()">Enregistrer</button>
+  `);
+}
+
+function saveNewEx() {
+  const name = document.getElementById('ex_name').value.trim();
+  const weight = parseFloat(document.getElementById('ex_w').value);
+  const nextWeight = parseFloat(document.getElementById('ex_nw').value);
+  if (!name || isNaN(weight) || isNaN(nextWeight)) return alert('Champs requis manquants.');
+  state.muscu.exercises.push({
+    id: 'ex_' + Date.now(), name,
+    session: document.getElementById('ex_ses').value,
+    muscle: document.getElementById('ex_mus').value || 'Autre',
+    weight, nextWeight, step: Math.abs(nextWeight - weight) || 2.5,
+    assisted: weight < 0, sessionsDone: [false, false],
+    note: document.getElementById('ex_note').value.trim()
+  });
+  saveState(); closeModal(); renderMuscu(); toast('Exercice ajouté !');
+}
+
+function openBodyProfileModal() {
+  const b = state.muscu.body;
+  openModal('Profil corporel', `
+    <div class="grid-2">
+      <div class="fg"><label>Taille (cm)</label><input id="bp_h" type="number" value="${b.heightCm}"></div>
+      <div class="fg"><label>Âge</label><input id="bp_a" type="number" value="${b.age}"></div>
+      <div class="fg"><label>Sexe</label><select id="bp_s"><option value="M" ${b.sex==='M'?'selected':''}>Homme</option><option value="F" ${b.sex==='F'?'selected':''}>Femme</option></select></div>
+      <div class="fg"><label>Activité</label><select id="bp_act">
+        <option value="1.35" ${b.activity==1.35?'selected':''}>Sédentaire (1.35)</option>
+        <option value="1.55" ${b.activity==1.55?'selected':''}>Muscu 3-4×/sem (1.55)</option>
+        <option value="1.72" ${b.activity==1.72?'selected':''}>Intense 5-6×/sem (1.72)</option>
+      </select></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="state.muscu.body.heightCm=+document.getElementById('bp_h').value;state.muscu.body.age=+document.getElementById('bp_a').value;state.muscu.body.sex=document.getElementById('bp_s').value;state.muscu.body.activity=+document.getElementById('bp_act').value;saveState();closeModal();renderMuscu();">Enregistrer</button>
+  `);
+}
+
+function openAddBodyLogModal() {
+  const today = new Date().toISOString().slice(0,10);
+  const last = state.muscu.body.logs[state.muscu.body.logs.length-1] || {};
+  openModal('Nouvelle mesure', `
+    <div class="grid-2">
+      <div class="fg"><label>Date</label><input id="bl_d" type="date" value="${today}"></div>
+      <div class="fg"><label>Poids (kg)</label><input id="bl_w" type="number" step="0.1" value="${last.weight||70}"></div>
+      <div class="fg"><label>Masse grasse (%)</label><input id="bl_bf" type="number" step="0.1" value="${last.bf||15}"></div>
+      <div class="fg"><label>Tour de taille (cm)</label><input id="bl_wa" type="number" step="0.5" value="${last.waist||80}"></div>
+      <div class="fg"><label>Tour de bras (cm)</label><input id="bl_ar" type="number" step="0.5" value="${last.arm||35}"></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveBodyLog()">Ajouter la mesure</button>
+  `);
+}
+
+function saveBodyLog() {
+  const weight = parseFloat(document.getElementById('bl_w').value);
+  if (isNaN(weight)) return;
+  state.muscu.body.logs.push({
+    id: 'bl_' + Date.now(),
+    date: document.getElementById('bl_d').value,
+    weight,
+    bf: parseFloat(document.getElementById('bl_bf').value) || 0,
+    waist: parseFloat(document.getElementById('bl_wa').value) || 0,
+    arm: parseFloat(document.getElementById('bl_ar').value) || 0
+  });
+  saveState(); closeModal(); renderMuscu(); toast('Mesure enregistrée !');
+}
+
+function deleteBodyLog(id) {
+  if (state.muscu.body.logs.length <= 1) return toast('Garde au moins 1 mesure !');
+  state.muscu.body.logs = state.muscu.body.logs.filter(l => l.id !== id);
+  saveState(); renderMuscu();
+}
+
+function syncTDEE(kcal) {
+  state.meals.goals.kcal = kcal;
+  saveState();
+  toast(`Objectif Repas mis à ${kcal} kcal !`);
+}
+
+function copyMuscuSummary() {
+  const lines = ['=== BILAN MUSCU ==='];
+  state.muscu.exercises.forEach(e => {
+    const done = (e.sessionsDone[0]?1:0)+(e.sessionsDone[1]?1:0);
+    lines.push(`- ${e.name}: ${e.weight}kg (${done}/2 ➔ ${e.nextWeight}kg)`);
+  });
+  navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('Bilan copié !'));
+}
+
+/* ============================================================================
+   4. ANIMÉS (TIERS + NOTES /100 INDÉPENDANTES + STATS SVG)
+============================================================================ */
+const TIER_META = [
+  { key:'S+', label:'Tier S+ (Chef-d\'œuvre)', color:'var(--pastel-mint)' },
+  { key:'S', label:'Tier S (Trop bien)', color:'var(--pastel-lav)' },
+  { key:'A', label:'Tier A (Bien aimé)', color:'var(--pastel-sky)' },
+  { key:'B', label:'Tier B (Meh)', color:'var(--pastel-amber)' },
+  { key:'C', label:'Tier C (Abandonné)', color:'var(--pastel-rose)' },
+  { key:'Non Noté', label:'Non Noté', color:'var(--muted)' }
+];
+const ANIME_STATUSES = ['Terminé','Commencé','Pas Fini','Anime en Attente','Film en Attente','Film et Anime en Attente'];
+
+function renderAnime() {
+  const sub = subTabs.anime;
+  const el = document.getElementById('anime-body');
+  const seen = state.anime.seen;
+  const avg = seen.length ? (seen.reduce((s,a)=>s+(Number(a.score)||0),0)/seen.length).toFixed(1) : '—';
+  const q = animeSearch.toLowerCase();
+
+  const headerHtml = `
+    <div class="kpi-3">
+      <div class="kpi"><div class="lbl">Vus</div><div class="val">${seen.length}</div></div>
+      <div class="kpi"><div class="lbl">Moyenne</div><div class="val" style="color:var(--pastel-mint);">${avg}<span style="font-size:0.7rem;">/100</span></div></div>
+      <div class="kpi"><div class="lbl">À voir</div><div class="val" style="color:var(--pastel-lav);">${state.anime.watchlist.length}</div></div>
+    </div>
+    <div style="display:flex; gap:6px; margin-bottom:10px;">
+      <input type="text" value="${esc(animeSearch)}" placeholder="🔍 Chercher un animé..." oninput="animeSearch=this.value;renderAnime()" />
+      <button class="btn btn-accent btn-sm" onclick="openAddAnimeModal()">+ Animé</button>
+    </div>
+  `;
+
+  if (sub === 'tiers') {
+    const counts = TIER_META.map(t => seen.filter(a => a.tier === t.key).length);
+    el.innerHTML = headerHtml + `
+      <div class="card">
+        <div class="section-lbl" style="margin-top:0;">Répartition par Tier</div>
+        ${svgBarChart(TIER_META.map(t=>t.key), counts, null, i=>TIER_META[i].color)}
+      </div>
+      ${TIER_META.map(t => {
+        const list = seen.filter(a => a.tier === t.key && a.name.toLowerCase().includes(q)).sort((a,b)=>(b.score||0)-(a.score||0));
+        return `<div class="card">
+          <div class="card-row" style="margin-bottom:8px;">
+            <strong style="color:${t.color};">${t.label}</strong>
+            <span class="pill">${list.length}</span>
+          </div>
+          ${list.map(a => `<div class="card-row" style="padding:7px 0; border-top:1px solid var(--border); font-size:0.84rem;">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700;">${esc(a.name)}</div>
+              <div class="muted" style="font-size:0.72rem;">${esc(a.date||'—')} • ${esc(a.status)}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <button class="btn btn-ghost btn-sm" onclick="openEditAnimeModal('${a.id}')"><strong>${a.score??'—'}</strong>/100 ✏️</button>
+            </div>
+          </div>`).join('') || '<div class="muted">Aucun animé</div>'}
+        </div>`;
+      }).join('')}
+    `;
+  }
+  else if (sub === 'history') {
+    const list = seen.filter(a => a.name.toLowerCase().includes(q));
+    el.innerHTML = headerHtml + `
+      <div class="card">
+        <div class="section-lbl" style="margin-top:0;">Chronologie (${list.length})</div>
+        ${list.map(a => `<div class="card-row" style="padding:7px 0; border-top:1px solid var(--border); font-size:0.83rem;">
+          <div>
+            <strong>${a.order}. ${esc(a.name)}</strong>
+            <div class="muted" style="font-size:0.72rem;">${esc(a.date||'—')} • Tier ${esc(a.tier)} • ${esc(a.status)}</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openEditAnimeModal('${a.id}')">${a.score??'—'}/100</button>
+        </div>`).join('')}
+      </div>
+      <button class="btn btn-ghost" style="width:100%;" onclick="copyAnimeList()">📋 Copier ma liste</button>
+    `;
+  }
+  else if (sub === 'pending') {
+    const pend = seen.filter(a => a.status !== 'Terminé' && a.name.toLowerCase().includes(q));
+    el.innerHTML = headerHtml + `
+      <div class="section-lbl">Suites annoncées (${state.anime.toFinish.length})</div>
+      ${state.anime.toFinish.map(tf => `<div class="card">
+        <div class="card-row">
+          <div><strong>${esc(tf.name)}</strong><div class="muted" style="font-size:0.74rem;">${tf.platforms.join(', ')} ${tf.eta?'• '+tf.eta:''}</div></div>
+          <button class="btn btn-accent btn-sm" onclick="state.anime.toFinish=state.anime.toFinish.filter(x=>x.id!=='${tf.id}');saveState();renderAnime();">✓ Fini</button>
+        </div>
+      </div>`).join('')}
+      <div class="section-lbl">Commencés / En attente (${pend.length})</div>
+      ${pend.map(a => `<div class="card">
+        <div class="card-row">
+          <div><strong>${esc(a.name)}</strong><div class="muted" style="font-size:0.74rem;">Tier ${esc(a.tier)} • ${a.score??'—'}/100 • ${esc(a.status)}</div></div>
+          <button class="btn btn-ghost btn-sm" onclick="openEditAnimeModal('${a.id}')">Éditer</button>
+        </div>
+      </div>`).join('')}
+    `;
+  }
+  else {
+    const wl = state.anime.watchlist.filter(w => w.name.toLowerCase().includes(q));
+    el.innerHTML = headerHtml + `
+      <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+        <button class="btn btn-ghost btn-sm" onclick="openAddWatchModal()">+ À regarder</button>
+      </div>
+      ${wl.map(w => `<div class="card">
+        <div class="card-row">
+          <div><strong>${esc(w.name)}</strong><div class="muted" style="font-size:0.74rem;">${w.platforms.join(', ')}</div></div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-accent btn-sm" onclick="promoteWatchAnime('${w.id}')">✓ Vu</button>
+            <button class="btn btn-danger btn-sm" onclick="state.anime.watchlist=state.anime.watchlist.filter(x=>x.id!=='${w.id}');saveState();renderAnime();">✕</button>
+          </div>
+        </div>
+      </div>`).join('')}
+    `;
+  }
+}
+
+function openEditAnimeModal(id) {
+  const a = state.anime.seen.find(x => x.id === id);
+  if (!a) return;
+  openModal('Modifier ' + a.name, `
+    <div class="fg"><label>Note /100 (indépendante du Tier)</label><input id="ea_score" type="number" min="0" max="100" value="${a.score??''}"></div>
+    <div class="fg"><label>Tier</label><select id="ea_tier">${TIER_META.map(t=>`<option value="${t.key}" ${a.tier===t.key?'selected':''}>${t.key}</option>`).join('')}</select></div>
+    <div class="fg"><label>Statut</label><select id="ea_st">${ANIME_STATUSES.map(s=>`<option value="${s}" ${a.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+    <div class="grid-2">
+      <button class="btn btn-danger" onclick="state.anime.seen=state.anime.seen.filter(x=>x.id!=='${a.id}');saveState();closeModal();renderAnime();">Supprimer</button>
+      <button class="btn btn-accent" onclick="saveEditAnime('${a.id}')">Enregistrer</button>
+    </div>
+  `);
+}
+
+function saveEditAnime(id) {
+  const a = state.anime.seen.find(x => x.id === id);
+  if (!a) return;
+  const sc = parseInt(document.getElementById('ea_score').value);
+  a.score = isNaN(sc) ? null : Math.max(0, Math.min(100, sc));
+  a.tier = document.getElementById('ea_tier').value;
+  a.status = document.getElementById('ea_st').value;
+  saveState(); closeModal(); renderAnime(); toast('Animé mis à jour !');
+}
+
+function openAddAnimeModal(prefillName='', watchId='') {
+  const now = new Date();
+  const defDate = `${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getFullYear()).slice(-2)}`;
+  openModal('Ajouter un animé vu', `
+    <div class="fg"><label>Nom</label><input id="aa_name" value="${esc(prefillName)}" placeholder="Ex: Steins;Gate"></div>
+    <div class="grid-2">
+      <div class="fg"><label>Note /100</label><input id="aa_score" type="number" min="0" max="100" value="85"></div>
+      <div class="fg"><label>Tier</label><select id="aa_tier">${TIER_META.map(t=>`<option value="${t.key}">${t.key}</option>`).join('')}</select></div>
+      <div class="fg"><label>Date</label><input id="aa_date" value="${defDate}"></div>
+      <div class="fg"><label>Statut</label><select id="aa_st">${ANIME_STATUSES.map(s=>`<option value="${s}">${s}</option>`).join('')}</select></div>
+    </div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveNewAnime('${watchId}')">Ajouter</button>
+  `);
+}
+
+function saveNewAnime(watchId) {
+  const name = document.getElementById('aa_name').value.trim();
+  if (!name) return;
+  const maxO = state.anime.seen.reduce((m,a)=>Math.max(m,a.order||0),0);
+  state.anime.seen.push({
+    id: 's_' + Date.now(), order: maxO + 1, name,
+    score: parseInt(document.getElementById('aa_score').value) || 0,
+    tier: document.getElementById('aa_tier').value,
+    date: document.getElementById('aa_date').value.trim(),
+    status: document.getElementById('aa_st').value
+  });
+  if (watchId) state.anime.watchlist = state.anime.watchlist.filter(w => w.id !== watchId);
+  saveState(); closeModal(); renderAnime(); toast(name + ' ajouté !');
+}
+
+function promoteWatchAnime(id) {
+  const w = state.anime.watchlist.find(x => x.id === id);
+  if (w) openAddAnimeModal(w.name, w.id);
+}
+
+function openAddWatchModal() {
+  openModal('Ajouter à regarder', `
+    <div class="fg"><label>Nom</label><input id="aw_name" placeholder="Ex: Monster"></div>
+    <div class="fg"><label>Plateforme</label><input id="aw_plat" value="Crunchyroll"></div>
+    <button class="btn btn-accent" style="width:100%;" onclick="const n=document.getElementById('aw_name').value.trim();if(!n)return;state.anime.watchlist.push({id:'w_'+Date.now(),name:n,platforms:[document.getElementById('aw_plat').value||'Streaming']});saveState();closeModal();renderAnime();">Ajouter</button>
+  `);
+}
+
+function copyAnimeList() {
+  const lines = ['=== ANIMÉS ==='];
+  TIER_META.forEach(t => {
+    const l = state.anime.seen.filter(a=>a.tier===t.key);
+    if (!l.length) return;
+    lines.push(`\n${t.label}`);
+    l.forEach(a => lines.push(`- ${a.name} (${a.score??'—'}/100 | ${a.status})`));
+  });
+  navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('Liste copiée !'));
+}
+
+/* ============================================================================
+   5. THÈMES, IA EN LIGNE & SAUVEGARDE JSON
+============================================================================ */
+function renderSettings() {
+  const s = state.settings;
+  const presets = ['#a7f3d0','#ddd6fe','#fed7aa','#bae6fd','#fecdd3','#fde68a'];
+  document.getElementById('settings-body').innerHTML = `
+    <div class="card">
+      <div class="section-lbl" style="margin-top:0;">Mode d'affichage</div>
+      <div class="grid-3">
+        <button class="btn ${s.theme==='amoled'?'btn-accent':'btn-ghost'}" onclick="setTheme('amoled')">🖤 AMOLED</button>
+        <button class="btn ${s.theme==='slate'?'btn-accent':'btn-ghost'}" onclick="setTheme('slate')">🌌 Nuit</button>
+        <button class="btn ${s.theme==='light'?'btn-accent':'btn-ghost'}" onclick="setTheme('light')">☀️ Clair</button>
+      </div>
+      <div class="section-lbl">Couleur pastel principale</div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        ${presets.map(c => `<button onclick="setAccent('${c}')" style="width:34px;height:34px;border-radius:10px;background:${c};border:2px solid ${s.accent===c?'#fff':'transparent'};cursor:pointer;"></button>`).join('')}
+        <input type="color" value="${s.accent}" onchange="setAccent(this.value)" style="width:44px;height:34px;padding:2px;" />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-lbl" style="margin-top:0;">✨ IA en ligne (Optionnel pour Assistant Sauces)</div>
+      <p class="muted" style="margin-bottom:8px;">L'assistant Sauces marche déjà sans clé. Si tu veux analyser n'importe quelle recette complexe en ligne, colle une clé API gratuite (Gemini / Groq / OpenAI) :</p>
+      <div class="fg"><label>Fournisseur</label><select onchange="state.settings.aiProvider=this.value;saveState();">
+        <option value="gemini" ${s.aiProvider==='gemini'?'selected':''}>Google Gemini (gratuit)</option>
+        <option value="groq" ${s.aiProvider==='groq'?'selected':''}>Groq Llama (gratuit)</option>
+        <option value="openai" ${s.aiProvider==='openai'?'selected':''}>OpenAI</option>
+      </select></div>
+      <div class="fg"><label>Clé API</label><input type="password" value="${esc(s.aiKey)}" placeholder="Colle ta clé ici..." onchange="state.settings.aiKey=this.value;saveState();toast('Clé enregistrée !');" /></div>
+    </div>
+
+    <div class="card">
+      <div class="section-lbl" style="margin-top:0;">💾 Sauvegarde complète (Recommandé pour APK)</div>
+      <div class="grid-2">
+        <button class="btn btn-accent" onclick="exportBackup()">⬇️ Exporter JSON</button>
+        <button class="btn btn-ghost" onclick="document.getElementById('impFile').click()">⬆️ Importer JSON</button>
+      </div>
+      <input type="file" id="impFile" accept=".json" style="display:none;" onchange="importBackup(event)" />
+      <button class="btn btn-danger" style="width:100%; margin-top:10px;" onclick="if(confirm('Tout réinitialiser aux valeurs d\\'origine ?')){localStorage.removeItem(APP_KEY);location.reload();}">↺ Réinitialiser toute l'appli</button>
+    </div>
+  `;
+}
+
+function setTheme(t) { state.settings.theme = t; saveState(); applyTheme(); renderSettings(); }
+function setAccent(c) { state.settings.accent = c; saveState(); applyTheme(); renderSettings(); }
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `lifeos-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  toast('Sauvegarde téléchargée !');
+}
+
+function importBackup(ev) {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      state = JSON.parse(r.result);
+      saveState(); applyTheme(); renderCurrent();
+      toast('Sauvegarde restaurée !');
+    } catch (e) { alert('Fichier JSON invalide.'); }
+  };
+  r.readAsText(file);
+}
+
+/* INIT */
+applyTheme();
+renderLauncher();
+</script>
+</body>
+</html>
