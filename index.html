@@ -818,7 +818,7 @@ function renderMeals() {
 
     el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"><button class="btn btn-ghost btn-sm" onclick="openCopyDayModal(${d})">${e('📋')}Copier ${DAYS[d]}</button><button class="btn btn-ghost btn-sm" style="border-color:var(--pastel-lav);color:var(--pastel-lav);" onclick="openAISuggestMealModal(${d})">${e('✨')}Je mange quoi ?</button></div>
       <div class="days-strip">${daysHtml}</div>
-      <div class="card"><div class="ring-grid">${svgRing(m.kcal,g.kcal,'var(--pastel-mint)','Kcal')}${svgRing(m.prot,g.prot,'var(--pastel-sky)','Prot','g',g.protMin||125)}${svgRing(m.carb,g.carb,'var(--pastel-amber)','Gluc','g')}${svgRing(m.fat,g.fat,'var(--pastel-peach)','Lip','g')}</div>${state.meals.showMicros?`<div class="grid-3">${pbarMax(e('🍬')+'Sucre',m.sugar,g.sugar,'g')}${pbarMin(e('🥦')+'Fibres',m.fiber,g.fiberMin||g.fiber||25,'g')}${pbarMax(e('🧂')+'Sel',m.salt,g.salt,'g')}</div>`:''}</div>
+      <div class="card"><div class="ring-grid">${svgRing(m.kcal,g.kcal,'var(--pastel-mint)','Kcal')}${svgRing(m.prot,g.prot,'var(--pastel-sky)','Prot','g',g.protMin||125)}${svgRing(m.carb,g.carb,'var(--pastel-amber)','Gluc','g')}${svgRing(m.fat,g.fat,'var(--pastel-peach)','Lip','g')}</div>${state.meals.showMicros?`<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">${pbarMax(e('🍬')+'Sucre',m.sugar,g.sugar,'g')}${pbarMin(e('🥦')+'Fibres',m.fiber,g.fiberMin||g.fiber||25,'g')}${pbarMax(e('🧂')+'Sel',m.salt,g.salt,'g')}</div>`:''}</div>
       ${waterHtml}${favsHtml}${slotsHtml}`;
   }
   else if (sub === 'week') {
