@@ -1248,10 +1248,9 @@ function openAddReminderModal() {
 }
 function exportReminderICS(title, hour) {
   const pad = n => String(n).padStart(2,'0'), now = new Date();
-  const dt = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}T${pad(hour)}0000`;
-  const ics = `BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nSUMMARY:${title}\nDTSTART:${dt}\nRRULE:FREQ=DAILY\nBEGIN:VALARM\nTRIGGER:-PT0M\nACTION:DISPLAY\nDESCRIPTION:${title}\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR`;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download = 'rappel.ics'; a.click();
-  toast('Fichier .ics téléchargé : ouvre-le avec ton Calendrier !');
+  const d = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}`;
+  const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${d}T${pad(hour)}0000/${d}T${pad(hour)}1500&recur=RRULE:FREQ=DAILY`;
+  window.open(url, '_blank');
 }
 
 /* === 5. APPARENCE, MENUS, IA & SAUVEGARDE === */
@@ -1305,7 +1304,7 @@ function renderSettings() {
 
     <div class="card">
       <div class="section-lbl" style="margin-top:0;">Sauvegarde JSON</div>
-      <div class="grid-2"><button class="btn btn-accent" onclick="exportBackup()">Exporter</button><button class="btn btn-ghost" onclick="document.getElementById('impFile').click()">Importer</button></div>
+      <div class="grid-2"><button class="btn btn-accent" onclick="exportBackup()">Exporter</button><button class="btn btn-ghost" onclick="importBackup()">Importer</button></div>
       <input type="file" id="impFile" accept=".json" style="display:none;" onchange="importBackup(event)">
       <button class="btn btn-danger" style="width:100%;margin-top:10px;" onclick="if(confirm('Tout réinitialiser ?')){localStorage.removeItem(APP_KEY);location.reload();}">Réinitialiser l'appli</button>
     </div>`;
@@ -1322,8 +1321,42 @@ async function testAIKey() {
   try { await callOnlineAI('Réponds uniquement en JSON: {"ok":true}',null,true); out.innerHTML = `<span style="color:var(--pastel-mint);font-weight:800;">Clé valide (${esc(state.settings.geminiModel||state.settings.aiProvider)}) !</span>`; }
   catch (err) { out.innerHTML = `<span style="color:var(--danger);font-weight:700;">${esc(err.message)}</span>`; }
 }
-function exportBackup() { const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'})); a.download=`bento-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); toast('Sauvegarde téléchargée !'); }
-function importBackup(ev) { const f=ev.target.files?.[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{try{state=ensureDefaults(JSON.parse(r.result));saveState();applyTheme();renderCurrent();toast('Restauré !');}catch(err){alert('JSON invalide');}}; r.readAsText(f); }
+async function copyTextSafe(str) {
+  try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(str); return true; } } catch(e){}
+  const ta = document.createElement('textarea');
+  ta.value = str; ta.style.cssText = 'position:fixed;opacity:0;';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  const ok = document.execCommand('copy'); document.body.removeChild(ta); return ok;
+}
+
+function exportBackup() {
+  const json = JSON.stringify(state);
+  window._bakJson = json;
+  openModal('Sauvegarder mes données', `
+    <p class="muted" style="margin-bottom:10px;">Copie ou partage ce texte dans tes Notes / Drive / Mail pour ne jamais rien perdre :</p>
+    <div class="grid-2" style="margin-bottom:10px;">
+      <button class="btn btn-accent" onclick="copyTextSafe(window._bakJson).then(ok=>toast(ok?'Sauvegarde copiée !':'Sélectionne le texte ci-dessous'))">📋 Copier tout</button>
+      <button class="btn btn-ghost" onclick="if(navigator.share){navigator.share({title:'Sauvegarde Bento',text:window._bakJson}).catch(()=>{});}else{toast('Utilise Copier tout');}">📤 Partager</button>
+    </div>
+    <textarea rows="5" readonly onfocus="this.select()">${esc(json)}</textarea>
+  `);
+}
+
+function importBackup() {
+  openModal('Restaurer une sauvegarde', `
+    <div class="fg"><label>Colle ici le texte JSON de ta sauvegarde</label><textarea id="impTxt" rows="5" placeholder='{"settings":...}'></textarea></div>
+    <button class="btn btn-accent" style="width:100%;margin-bottom:10px;" onclick="restoreJsonStr(document.getElementById('impTxt').value)">Restaurer ce texte</button>
+    <div class="fg"><label>Ou choisis un fichier (.json / .txt)</label><input type="file" accept=".json,.txt,text/plain,application/json" onchange="const f=this.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>restoreJsonStr(r.result);r.readAsText(f);"></div>
+  `);
+}
+
+function restoreJsonStr(str) {
+  try {
+    state = ensureDefaults(JSON.parse(str.trim()));
+    saveState(); applyTheme(); closeModal(); renderCurrent();
+    toast('Sauvegarde restaurée !');
+  } catch (err) { alert('Sauvegarde invalide.'); }
+}
 
 applyTheme();
 renderLauncher();
