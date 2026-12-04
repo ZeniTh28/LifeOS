@@ -193,6 +193,10 @@
     #scannerVideo { width:100%; max-height:210px; object-fit:cover; display:block; background:#000; }
     .svg-box { width:100%; overflow:hidden; }
     .muted { color:var(--muted); font-size:0.8rem; }
+    .macro-cfg { display:grid; grid-template-columns:1fr 76px 76px; gap:6px; align-items:center; margin-bottom:6px; font-size:0.78rem; }
+    .macro-cfg input { padding:6px 8px; text-align:center; font-size:0.82rem; }
+    .pbar-wrap { margin-bottom:6px; }
+    .pbar { height:5px; }
   </style>
 </head>
 <body>
@@ -435,19 +439,20 @@ let animeSearch = '';
 let scanStream = null, scanTimer = null;
 
 function ensureDefaults(s) {
-  s.settings = Object.assign({ theme:'amoled', accent:'#a7f3d0', aiKey:'', aiProvider:'gemini', noEmojis:false, textSize:'normal', cardRadius:16, navTabs:['meals','budget','muscu','planning'], hideNavCardsOnHome:true, coachHistory:[] }, s.settings || {});
+  s.settings = Object.assign({ theme:'amoled', accent:'#a7f3d0', aiKey:'', aiProvider:'gemini', noEmojis:false, textSize:'normal', cardRadius:16, navTabs:['meals','budget','muscu','planning'], hideNavCardsOnHome:true, coachHistory:[], homeBlocks:[{id:'banner',lbl:'Ma journée (Anneaux & Rappels)',show:true},{id:'coach',lbl:'Coach IA (Bouffe & Muscu)',show:true},{id:'cards',lbl:'Cartes d\'applis',show:true}] }, s.settings || {});
   if (!Array.isArray(s.settings.navTabs) || !s.settings.navTabs.length) s.settings.navTabs = ['meals','budget','muscu','planning'];
   if (!Array.isArray(s.settings.coachHistory)) s.settings.coachHistory = [];
-  s.meals = Object.assign({ activeSlots:['matin','midi','soir'], selectedDay:0, showMicros:true, waterMl:0, waterDate:'', waterGoalMl:2000, waterUnitMl:500, favorites:[] }, s.meals || {});
-  if (s.meals.goals && s.meals.goals.protMin === undefined) s.meals.goals.protMin = 125;
-  if (s.meals.goals && s.meals.goals.fiberMin === undefined) s.meals.goals.fiberMin = 25;
+  if (!Array.isArray(s.settings.homeBlocks) || !s.settings.homeBlocks.length) s.settings.homeBlocks = [{id:'banner',lbl:'Ma journée (Anneaux & Rappels)',show:true},{id:'coach',lbl:'Coach IA (Bouffe & Muscu)',show:true},{id:'cards',lbl:'Cartes d\'applis',show:true}];
+  s.meals = Object.assign({ activeSlots:['matin','midi','soir'], selectedDay:0, showMicros:true, waterMl:0, waterDate:'', waterGoalMl:2000, waterUnitMl:500, favorites:[], archives:[] }, s.meals || {});
+  const g = s.meals.goals = Object.assign({ kcal:2400, kcalMin:2100, kcalMax:0, prot:160, protMin:125, carb:270, carbMin:200, fat:75, fatMin:55, sugar:60, sugarWarn:40, fiberMin:25, fiber:35, salt:5, saltWarn:3.5 }, s.meals.goals || {});
+  if (g.fiberMin && !g.fiber) g.fiber = g.fiberMin + 10;
+  if (!Array.isArray(s.meals.archives)) s.meals.archives = [];
   const defUnits = { f_oeuf:['œuf',60], f_banane:['banane',120], f_pomme:['pomme',150], f_whey:['scoop',30], f_yaourt:['pot',125], f_skyr:['pot',150] };
   (s.meals.foods||[]).forEach(f => { if (!f.unitGrams && defUnits[f.id]) { f.unitName = defUnits[f.id][0]; f.unitGrams = defUnits[f.id][1]; } });
-  
   const todayStr = new Date().toISOString().slice(0,10);
   if (s.meals.waterDate !== todayStr) { s.meals.waterDate = todayStr; s.meals.waterMl = 0; }
   if (!Array.isArray(s.meals.favorites)) s.meals.favorites = [];
-  s.budget = Object.assign({ currentBalance:1200, savingsBalance:350, startDay:1, currency:'€', items:[], subs:[], recurring:null, goals:null }, s.budget || {});
+  s.budget = Object.assign({ currentBalance:1200, savingsBalance:350, startDay:1, currency:'€', items:[], subs:[], recurring:null, goals:null, archives:[] }, s.budget || {});
   if (!s.budget.recurring) s.budget.recurring = [
     { id:'rec_1', title:'Loyer + Charges', amount:650, type:'fixed', category:'Besoins', day:5, done:false },
     { id:'rec_2', title:'Virement Épargne', amount:200, type:'saving', category:'Épargne', day:28, done:false }
@@ -459,10 +464,7 @@ function ensureDefaults(s) {
   if (!Array.isArray(s.muscu.history)) s.muscu.history = [];
   if (!s.planning) s.planning = {
     items:[{ id:'pl_1', day:0, time:'08:00', title:'Boulot', cat:'Boulot' }, { id:'pl_2', day:0, time:'18:00', title:'Séance PEC', cat:'Sport' }],
-    reminders:[
-      { id:'rm_1', text:'Pense à ton shaker !', startH:17, endH:21, days:[0,1,2,3,4,5,6] },
-      { id:'rm_2', text:'Pesée du matin ?', startH:6, endH:11, days:[0,1,2,3,4,5,6] }
-    ]
+    reminders:[{ id:'rm_1', text:'Pense à ton shaker !', startH:17, endH:21, days:[0,1,2,3,4,5,6] },{ id:'rm_2', text:'Pesée du matin ?', startH:6, endH:11, days:[0,1,2,3,4,5,6] }]
   };
   if (!s.planning.viewMode) s.planning.viewMode = 'list';
   return s;
@@ -536,8 +538,8 @@ function showScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-' + name).classList.add('active');
   document.getElementById('btnHome').style.display = name==='launcher' ? 'none' : 'inline-flex';
-  const titles = { launcher:'🍱 Bento', meals:'🍽️ Repas & Macros', budget:'💳 Budget & Épargne', muscu:'🏋️ Muscu & Corps', planning:'📅 Planning', wallet:'🪪 Portefeuille', anime:'🎬 Animés', settings:'🎨 Apparence & Paramètres' };
-  const tt = document.getElementById('topTitle'); tt.dataset.raw = titles[name] || 'Bento'; tt.textContent = tt.dataset.raw;
+  const titles = { launcher:'LifeOS', meals:'🍽️ Repas & Macros', budget:'💳 Budget & Épargne', muscu:'🏋️ Muscu & Corps', planning:'📅 Planning', wallet:'🪪 Portefeuille', anime:'🎬 Animés', settings:'🎨 Apparence & Paramètres' };
+  const tt = document.getElementById('topTitle'); tt.dataset.raw = titles[name] || 'LifeOS'; tt.textContent = tt.dataset.raw;
   renderNav(); renderCurrent(); window.scrollTo(0,0);
 }
 function setSub(app, tab, btn) {
@@ -653,25 +655,26 @@ function svgLineChart(points, unit='') {
   return `<svg viewBox="0 0 ${W} ${H}" class="svg-box"><text x="${padL-5}" y="${padT+8}" text-anchor="end" fill="#8b95a7" font-size="9">${maxV.toFixed(1)}${unit}</text><text x="${padL-5}" y="${H-padB}" text-anchor="end" fill="#8b95a7" font-size="9">${minV.toFixed(1)}${unit}</text><path d="${path}" fill="none" stroke="var(--pastel-sky)" stroke-width="2.5" stroke-linecap="round"/>${coords.map(c=>`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="var(--accent)"/><text x="${c.x.toFixed(1)}" y="${H-6}" text-anchor="middle" fill="#8b95a7" font-size="8.5">${esc(c.lbl)}</text>`).join('')}</svg>`;
 }
 
-function svgRing(val, max, color, label, unit='', minVal=0) {
-  const pct = Math.min(1, max > 0 ? val / max : 0), R = 27, C = 2 * Math.PI * R, dash = pct * C;
+function svgRing(val, target, color, label, unit='', minVal=0, maxVal=0) {
+  const pct = Math.min(1, target > 0 ? val / target : 0), R = 27, C = 2 * Math.PI * R, dash = pct * C;
   let strokeCol = color, extra = '';
-  if (minVal > 0) {
-    strokeCol = val >= max ? 'var(--pastel-mint)' : val >= minVal ? color : 'var(--pastel-amber)';
-    const ang = (Math.min(1, minVal / (max || 1)) * 2 * Math.PI) - Math.PI / 2;
+  const overMax = maxVal > 0 && val > maxVal;
+  if (overMax) {
+    strokeCol = 'var(--danger)';
+  } else if (minVal > 0) {
+    strokeCol = val >= target ? 'var(--pastel-mint)' : val >= minVal ? color : 'var(--pastel-amber)';
+    const ang = (Math.min(1, minVal / (target || 1)) * 2 * Math.PI) - Math.PI / 2;
     const x1 = 33 + (R-5)*Math.cos(ang), y1 = 33 + (R-5)*Math.sin(ang);
     const x2 = 33 + (R+5)*Math.cos(ang), y2 = 33 + (R+5)*Math.sin(ang);
     extra = `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/>`;
-  } else if (max > 0 && val > max * 1.05) {
-    strokeCol = 'var(--danger)';
   }
-  const subTxt = minVal > 0 ? `<div style="font-size:0.58rem;color:${val>=minVal?'var(--pastel-mint)':'var(--muted)'};">Min ${minVal}${unit}</div>` : (val>max*1.05?`<div style="font-size:0.58rem;color:var(--danger);font-weight:800;">+${Math.round(val-max)}${unit}</div>`:'');
+  const subTxt = overMax ? `<div style="font-size:0.58rem;color:var(--danger);font-weight:800;">+${Math.round(val-maxVal)}${unit} max</div>` : (minVal > 0 ? `<div style="font-size:0.58rem;color:${val>=minVal?'var(--pastel-mint)':'var(--muted)'};">Min ${minVal}${unit}</div>` : '');
   return `<div class="ring-item"><svg width="66" height="66" viewBox="0 0 66 66">
     <circle cx="33" cy="33" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="6.5"/>
     <circle cx="33" cy="33" r="${R}" fill="none" stroke="${strokeCol}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 33 33)"/>
     ${extra}
-    <text x="33" y="36" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="800">${Math.round((val/(max||1))*100)}%</text>
-  </svg><div class="ring-lbl">${esc(label)}</div><div class="ring-val">${Math.round(val)}/${max}${unit}</div>${subTxt}</div>`;
+    <text x="33" y="36" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="800">${Math.round((val/(target||1))*100)}%</text>
+  </svg><div class="ring-lbl">${esc(label)}</div><div class="ring-val">${Math.round(val)}/${target}${unit}</div>${subTxt}</div>`;
 }
 
 /* === 0. LAUNCHER === */
@@ -691,7 +694,6 @@ function renderLauncher() {
   const dism = state._dism || {};
   const activeRems = (state.planning?.reminders || []).filter(r => !dism[todayStr+'_'+r.id] && (r.days||[]).includes(dayIdx) && h >= r.startH && h <= r.endH);
 
-  // Cartes d'accueil : évite les doublons avec la barre du bas si option cochée
   const cardKeys = Object.keys(ALL_APPS).filter(k => !state.settings.hideNavCardsOnHome || !state.settings.navTabs.includes(k));
   const cardsHtml = cardKeys.map(k => {
     const a = ALL_APPS[k];
@@ -701,39 +703,36 @@ function renderLauncher() {
 
   const chatHtml = (state.settings.coachHistory || []).map(m => `<div class="chat-msg ${m.role==='u'?'chat-u':'chat-a'}">${esc(m.text)}</div>`).join('');
 
-  document.getElementById('launcherGrid').innerHTML = `
-    <div class="banner-day" style="grid-column:1/-1;">
+  const sections = {
+    banner: `<div class="banner-day" style="grid-column:1/-1;">
       <div style="display:flex;justify-content:space-around;margin-bottom:10px;">
-        ${svgRing(dayM.kcal, g.kcal, 'var(--pastel-mint)', 'Calories')}
+        ${svgRing(dayM.kcal, g.kcal, 'var(--pastel-mint)', 'Calories', '', g.kcalMin||0, g.kcalMax||0)}
         ${svgRing(dayM.prot, g.prot, 'var(--pastel-sky)', 'Protéines', 'g', g.protMin||125)}
       </div>
       <div style="border-top:1px solid var(--border);padding-top:8px;font-size:0.78rem;">
         <div><strong>${e('📅')}Aujourd'hui (${DAYS[dayIdx]}) :</strong> ${planToday.length ? planToday.map(p=>`${p.time?p.time+' ':''}${esc(p.title)}`).join(' • ') : '<span class="muted">Rien de noté</span>'}</div>
         ${activeRems.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:5px 8px;background:color-mix(in srgb,var(--pastel-amber) 14%,transparent);border-radius:8px;color:var(--pastel-amber);"><span>${e('⏰')}${esc(r.text)}</span><button class="btn btn-ghost btn-sm" style="padding:2px 6px;" onclick="state._dism=state._dism||{};state._dism['${todayStr}_${r.id}']=true;renderLauncher();">OK</button></div>`).join('')}
       </div>
-    </div>
-
-    <div class="card" style="grid-column:1/-1;margin-bottom:2px;">
+    </div>`,
+    coach: `<div class="card" style="grid-column:1/-1;margin-bottom:2px;">
       <div class="card-row" style="margin-bottom:6px;">
         <strong style="font-size:0.84rem;">${e('🤖')}Coach IA (Nutrition & Muscu)</strong>
         ${state.settings.coachHistory.length ? `<button class="btn btn-ghost btn-sm" onclick="state.settings.coachHistory=[];saveState();renderLauncher();">Vider</button>` : ''}
       </div>
       ${chatHtml ? `<div class="chat-box" id="coachBox">${chatHtml}</div>` : ''}
-      <div style="display:flex;gap:6px;">
-        <input id="coachInp" placeholder="Ex: Je stagne au curl / Idée dîner 600 kcal..." onkeydown="if(event.key==='Enter')askCoachIA()">
-        <button class="btn btn-accent btn-sm" onclick="askCoachIA()">Envoyer</button>
-      </div>
-    </div>
+      <div style="display:flex;gap:6px;"><input id="coachInp" placeholder="Ex: Je stagne au curl / Idée dîner..." onkeydown="if(event.key==='Enter')askCoachIA()"><button class="btn btn-accent btn-sm" onclick="askCoachIA()">Envoyer</button></div>
+    </div>`,
+    cards: cardsHtml
+  };
 
-    ${cardsHtml}
-
+  const blocksHtml = (state.settings.homeBlocks || []).filter(b => b.show).map(b => sections[b.id] || '').join('');
+  document.getElementById('launcherGrid').innerHTML = blocksHtml + `
     <button class="launch-card launch-wide" onclick="showScreen('settings')">
       <div style="display:flex;align-items:center;gap:12px;">
         ${state.settings.noEmojis?'':`<div class="launch-ico" style="background:color-mix(in srgb,var(--pastel-rose) 20%,transparent);color:var(--pastel-rose)">🎨</div>`}
-        <div><div class="launch-title">Apparence, Menus & Clé IA</div><div class="launch-sub">Onglets du bas • Thèmes • Sauvegarde JSON</div></div>
+        <div><div class="launch-title">Apparence, Menus & Clé IA</div><div class="launch-sub">Ordre des onglets • Accueil • Sauvegarde JSON</div></div>
       </div><span style="color:var(--muted);font-weight:800;">›</span>
-    </button>
-  `;
+    </button>`;
   const cb = document.getElementById('coachBox'); if (cb) cb.scrollTop = cb.scrollHeight;
 }
 
@@ -776,10 +775,13 @@ function calcEntryMacros(entry) {
   else if (entry.type==='custom') { Object.keys(res).forEach(m => res[m]=entry.macros?.[m]||0); }
   return res;
 }
-function calcDayMacros(dayIdx) {
+function calcDayMacros(dayIdx, customPlan = null) {
   const tot = { kcal:0, prot:0, carb:0, sugar:0, fat:0, fiber:0, salt:0 };
-  const dp = state.meals.plan[String(dayIdx)] || {};
-  state.meals.activeSlots.forEach(sId => (dp[sId]||[]).forEach(en => { const m = calcEntryMacros(en); Object.keys(tot).forEach(k => tot[k]+=m[k]); }));
+  const dp = (customPlan || state.meals.plan)[String(dayIdx)] || {};
+  Object.keys(dp).forEach(sId => {
+    if (!customPlan && !state.meals.activeSlots.includes(sId)) return;
+    (dp[sId]||[]).forEach(en => { const m = calcEntryMacros(en); Object.keys(tot).forEach(k => tot[k]+=m[k]); });
+  });
   return tot;
 }
 
@@ -789,13 +791,16 @@ function renderMeals() {
   const sub = subTabs.meals, el = document.getElementById('meals-body');
   if (sub === 'planner') {
     const d = state.meals.selectedDay, m = calcDayMacros(d), g = state.meals.goals;
-    const pbarMax = (l,v,mx,u) => {
-      const over = v > mx, pct = Math.min(100, mx>0?(v/mx)*100:0), diff = (v-mx).toFixed(1);
-      return `<div class="pbar-wrap"><div class="pbar-head"><span style="color:${over?'var(--danger)':'var(--text)'};">${l} (Max ${mx}${u})</span><span style="color:${over?'var(--danger)':'var(--pastel-mint)'};">${over?`+${diff}${u} dépassé`:`${v.toFixed(1)}/${mx}${u}`}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${over?'var(--danger)':'var(--pastel-mint)'}"></div></div></div>`;
+    const pbarMax = (l,v,warn,mx,u) => {
+      const over = v > mx, near = !over && warn > 0 && v >= warn, pct = Math.min(100, mx>0?(v/mx)*100:0), diff = (v-mx).toFixed(1);
+      const col = over ? 'var(--danger)' : near ? 'var(--pastel-amber)' : 'var(--pastel-mint)';
+      const rightTxt = over ? `+${diff}${u} dépassé` : (near ? `Attention (${v.toFixed(1)}/${mx}${u})` : `${v.toFixed(1)}/${mx}${u}`);
+      return `<div class="pbar-wrap"><div class="pbar-head"><span style="color:${over?'var(--danger)':'var(--text)'};">${l} (Max ${mx}${u})</span><span style="color:${col};">${rightTxt}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
     };
-    const pbarMin = (l,v,mn,u) => {
-      const ok = v >= mn, pct = Math.min(100, mn>0?(v/mn)*100:0);
-      return `<div class="pbar-wrap"><div class="pbar-head"><span>${l} (Min ${mn}${u})</span><span style="color:${ok?'var(--pastel-mint)':'var(--muted)'};">${v.toFixed(1)}/${mn}${u} ${ok?'✓':''}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${ok?'var(--pastel-mint)':'var(--pastel-sky)'}"></div></div></div>`;
+    const pbarMin = (l,v,mn,tg,u) => {
+      const ok = v >= (tg||mn), minOk = v >= mn, pct = Math.min(100, (tg||mn)>0?(v/(tg||mn))*100:0);
+      const col = ok ? 'var(--pastel-mint)' : minOk ? 'var(--pastel-sky)' : 'var(--pastel-amber)';
+      return `<div class="pbar-wrap"><div class="pbar-head"><span>${l} (Min ${mn}${u})</span><span style="color:${col};">${v.toFixed(1)}/${tg||mn}${u} ${ok?'✓':''}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
     };
     const daysHtml = DAYS.map((n,i)=>`<div class="day-chip ${d===i?'active':''}" onclick="state.meals.selectedDay=${i};saveState();renderMeals()">${n}</div>`).join('');
     const unitMl = state.meals.waterUnitMl || 0;
@@ -804,30 +809,43 @@ function renderMeals() {
 
     const slotsHtml = state.meals.activeSlots.map(sId => {
       const meta = ALL_SLOTS.find(s=>s.id===sId) || {label:sId};
-      const lbl = state.settings.noEmojis ? meta.label.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\s]+/gu,'').trim() : meta.label;
+      const lbl = state.settings.noEmojis ? meta.label.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/gu,'').trim() : meta.label;
       const entries = (state.meals.plan[String(d)]||{})[sId] || [];
       let sKcal = 0;
       const itemsHtml = entries.map((en,idx) => {
         const em = calcEntryMacros(en); sKcal += em.kcal;
         const name = en.type==='food'?(getFood(en.refId)?.name||'Aliment'):en.type==='recipe'?(getRecipe(en.refId)?.name||'Recette'):en.name;
         const qtyTxt = en.qtyLabel ? `${esc(en.qtyLabel)} • ${Math.round(en.grams)}g` : (en.grams?Math.round(en.grams)+'g':'portion');
-        return `<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.83rem;"><div><strong>${esc(name)}</strong> <span class="muted">(${qtyTxt})</span><div class="muted" style="font-size:0.72rem;">${Math.round(em.kcal)} kcal • P:${em.prot.toFixed(0)}g G:${em.carb.toFixed(0)}g L:${em.fat.toFixed(0)}g</div></div><button class="btn btn-danger btn-sm" onclick="removeMealEntry(${d},'${sId}',${idx})">✕</button></div>`;
+        return `<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.83rem;cursor:pointer;" onclick="openMealEntryDetailModal(${d},'${sId}',${idx})">
+          <div><strong>${esc(name)}</strong> <span class="muted">(${qtyTxt})</span><div class="muted" style="font-size:0.72rem;">${Math.round(em.kcal)} kcal • P:${em.prot.toFixed(0)}g G:${em.carb.toFixed(0)}g L:${em.fat.toFixed(0)}g</div></div>
+          <span class="muted" style="font-size:0.85rem;">›</span>
+        </div>`;
       }).join('');
       return `<div class="card"><div class="card-row" style="margin-bottom:${entries.length?8:0}px;"><div><strong>${lbl}</strong> <span class="muted">(${Math.round(sKcal)} kcal)</span></div><button class="btn btn-accent btn-sm" onclick="openAddMealEntryModal(${d},'${sId}')">+ Ajouter</button></div>${itemsHtml}</div>`;
     }).join('');
 
     el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"><button class="btn btn-ghost btn-sm" onclick="openCopyDayModal(${d})">${e('📋')}Copier ${DAYS[d]}</button><button class="btn btn-ghost btn-sm" style="border-color:var(--pastel-lav);color:var(--pastel-lav);" onclick="openAISuggestMealModal(${d})">${e('✨')}Je mange quoi ?</button></div>
       <div class="days-strip">${daysHtml}</div>
-      <div class="card"><div class="ring-grid">${svgRing(m.kcal,g.kcal,'var(--pastel-mint)','Kcal')}${svgRing(m.prot,g.prot,'var(--pastel-sky)','Prot','g',g.protMin||125)}${svgRing(m.carb,g.carb,'var(--pastel-amber)','Gluc','g')}${svgRing(m.fat,g.fat,'var(--pastel-peach)','Lip','g')}</div>${state.meals.showMicros?`<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">${pbarMax(e('🍬')+'Sucre',m.sugar,g.sugar,'g')}${pbarMin(e('🥦')+'Fibres',m.fiber,g.fiberMin||g.fiber||25,'g')}${pbarMax(e('🧂')+'Sel',m.salt,g.salt,'g')}</div>`:''}</div>
+      <div class="card"><div class="ring-grid">${svgRing(m.kcal,g.kcal,'var(--pastel-mint)','Kcal','',g.kcalMin||0,g.kcalMax||0)}${svgRing(m.prot,g.prot,'var(--pastel-sky)','Prot','g',g.protMin||0)}${svgRing(m.carb,g.carb,'var(--pastel-amber)','Gluc','g',g.carbMin||0)}${svgRing(m.fat,g.fat,'var(--pastel-peach)','Lip','g',g.fatMin||0)}</div>
+      ${state.meals.showMicros?`<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">${pbarMax(e('🍬')+'Sucre',m.sugar,g.sugarWarn||40,g.sugar,'g')}${pbarMin(e('🥦')+'Fibres',m.fiber,g.fiberMin||25,g.fiber||35,'g')}${pbarMax(e('🧂')+'Sel',m.salt,g.saltWarn||3.5,g.salt,'g')}</div>`:''}</div>
       ${waterHtml}${favsHtml}${slotsHtml}`;
   }
   else if (sub === 'week') {
     const dm = DAYS.map((_,i)=>calcDayMacros(i)), tot = {kcal:0,prot:0,carb:0,sugar:0,fat:0,fiber:0,salt:0};
     dm.forEach(x=>Object.keys(tot).forEach(k=>tot[k]+=x[k]));
-    const act = dm.filter(x=>x.kcal>0).length||1;
-    el.innerHTML = `<div class="card"><div class="section-lbl" style="margin-top:0;">Calories semaine (vs ${state.meals.goals.kcal})</div>${svgBarChart(DAYS,dm.map(d=>Math.round(d.kcal)),DAYS.map(()=>state.meals.goals.kcal),'var(--pastel-mint)','rgba(255,255,255,0.16)')}</div>
+    const act = dm.filter(x=>x.kcal>0).length||1, arch = state.meals.archives || [];
+    el.innerHTML = `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button class="btn btn-ghost btn-sm" onclick="copyWeekReport(null)">${e('📋')}Copier bilan</button>
+        <button class="btn btn-ghost btn-sm" style="border-color:var(--pastel-lav);color:var(--pastel-lav);" onclick="askWeekAIReview(null)">${e('✨')}Avis IA</button>
+        <button class="btn btn-accent btn-sm" onclick="openArchiveWeekModal()">${e('📦')}Archiver</button>
+      </div>
+      <div class="card"><div class="section-lbl" style="margin-top:0;">Calories semaine (cible ${state.meals.goals.kcal})</div>${svgBarChart(DAYS,dm.map(d=>Math.round(d.kcal)),DAYS.map(()=>state.meals.goals.kcal),'var(--pastel-mint)','rgba(255,255,255,0.16)')}</div>
       <div class="kpi-2"><div class="kpi"><div class="lbl">Moy / jour actif</div><div class="val">${Math.round(tot.kcal/act)} kcal</div><div class="sub">${act} jour(s)</div></div><div class="kpi"><div class="lbl">Total semaine</div><div class="val">${Math.round(tot.kcal)} kcal</div><div class="sub">Prot moy: ${Math.round(tot.prot/act)}g/j</div></div></div>
-      <div class="card">${[['Protéines',tot.prot,'g'],['Glucides',tot.carb,'g'],['dont Sucres',tot.sugar,'g'],['Lipides',tot.fat,'g'],['Fibres',tot.fiber,'g'],['Sel',tot.salt,'g']].map(([l,v,u])=>`<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.84rem;"><span>${l}</span><span><strong>${v.toFixed(1)} ${u}</strong> <span class="muted">(${(v/act).toFixed(1)} ${u}/j)</span></span></div>`).join('')}</div>`;
+      <div class="card">${[['Protéines',tot.prot,'g'],['Glucides',tot.carb,'g'],['dont Sucres',tot.sugar,'g'],['Lipides',tot.fat,'g'],['Fibres',tot.fiber,'g'],['Sel',tot.salt,'g']].map(([l,v,u])=>`<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.84rem;"><span>${l}</span><span><strong>${v.toFixed(1)} ${u}</strong> <span class="muted">(${(v/act).toFixed(1)} ${u}/j)</span></span></div>`).join('')}</div>
+      <div class="card"><div class="section-lbl" style="margin-top:0;">Semaines archivées (${arch.length})</div>
+        ${arch.length ? arch.map(a=>`<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.8rem;cursor:pointer;" onclick="viewArchivedWeek('${a.id}')"><div><strong>${esc(a.label)}</strong><div class="muted" style="font-size:0.72rem;">Moy: ${a.avg.kcal} kcal • P:${a.avg.prot}g G:${a.avg.carb}g L:${a.avg.fat}g</div></div><span class="pill">${a.aiReview?'Avis IA':'Ouvrir ›'}</span></div>`).join('') : '<div class="muted">Archive ta semaine pour garder ton historique et comparer tes progrès.</div>'}
+      </div>`;
   }
   else if (sub === 'bank') {
     el.innerHTML = `<div class="grid-2" style="margin-bottom:8px;"><button class="btn btn-accent btn-sm" onclick="openFoodModal()">+ Aliment</button><button class="btn btn-ghost btn-sm" onclick="openScanFoodModal()">${e('📷')}Scan / OFF</button><button class="btn btn-ghost btn-sm" onclick="openRecipeModal()">+ Recette</button><button class="btn btn-ghost btn-sm" style="border-color:var(--pastel-lav);color:var(--pastel-lav);" onclick="openSauceAssistantModal()">${e('🧪')}Sauce</button></div>
@@ -851,24 +869,156 @@ function renderMeals() {
     const g = state.meals.goals;
     const units = [[0,'Désactivé'],[250,'Verre 250 mL'],[330,'Canette 33 cL'],[500,'Gourde 0,5 L'],[800,'Gourde 0,8 L'],[1000,'Gourde 1 L'],[1500,'Bouteille 1,5 L']];
     el.innerHTML = `
-      <div class="card"><div class="section-lbl" style="margin-top:0;">Objectifs journaliers</div>
-        <div class="grid-2"><div class="fg"><label>Calories cible (kcal)</label><input id="ms_kcal" type="number" value="${g.kcal}"></div><div class="fg"><label>Protéines cible (g)</label><input id="ms_prot" type="number" value="${g.prot}"></div><div class="fg"><label>Protéines Min (g)</label><input id="ms_protMin" type="number" value="${g.protMin||125}"></div><div class="fg"><label>Glucides cible (g)</label><input id="ms_carb" type="number" value="${g.carb}"></div><div class="fg"><label>Lipides cible (g)</label><input id="ms_fat" type="number" value="${g.fat}"></div><div class="fg"><label>Sucres MAX (g)</label><input id="ms_sugar" type="number" value="${g.sugar}"></div><div class="fg"><label>Fibres MIN (g)</label><input id="ms_fiberMin" type="number" value="${g.fiberMin||g.fiber||25}"></div><div class="fg"><label>Sel MAX (g)</label><input id="ms_salt" type="number" step="0.5" value="${g.salt}"></div></div>
-        <div class="card-row" style="margin-bottom:10px;"><span>Afficher Sucre / Fibres / Sel</span><button class="btn ${state.meals.showMicros?'btn-accent':'btn-ghost'} btn-sm" onclick="state.meals.showMicros=!state.meals.showMicros;saveState();renderMeals();">${state.meals.showMicros?'Oui':'Non'}</button></div>
-        <button class="btn btn-accent" style="width:100%;" onclick="['kcal','prot','protMin','carb','fat','sugar','fiberMin','salt'].forEach(k=>state.meals.goals[k]=parseFloat(document.getElementById('ms_'+k).value)||0);saveState();toast('Objectifs sauvés !');">Sauvegarder objectifs</button>
+      <div class="card"><div class="section-lbl" style="margin-top:0;">Objectifs & Limites</div>
+        <div class="macro-cfg" style="color:var(--muted);font-weight:800;"><span>Nutriment</span><span style="text-align:center;">Min / Attn</span><span style="text-align:center;">Cible / Max</span></div>
+        <div class="macro-cfg"><strong>Calories</strong><input id="ms_kcalMin" type="number" value="${g.kcalMin||0}"><input id="ms_kcal" type="number" value="${g.kcal}"></div>
+        <div class="macro-cfg"><span class="muted" style="font-size:0.72rem;">Plafond Kcal max (0=off)</span><span></span><input id="ms_kcalMax" type="number" value="${g.kcalMax||0}"></div>
+        <div class="macro-cfg"><strong>Protéines (g)</strong><input id="ms_protMin" type="number" value="${g.protMin||0}"><input id="ms_prot" type="number" value="${g.prot}"></div>
+        <div class="macro-cfg"><strong>Glucides (g)</strong><input id="ms_carbMin" type="number" value="${g.carbMin||0}"><input id="ms_carb" type="number" value="${g.carb}"></div>
+        <div class="macro-cfg"><strong>Lipides (g)</strong><input id="ms_fatMin" type="number" value="${g.fatMin||0}"><input id="ms_fat" type="number" value="${g.fat}"></div>
+        <div class="macro-cfg"><strong>Fibres (g)</strong><input id="ms_fiberMin" type="number" value="${g.fiberMin||25}"><input id="ms_fiber" type="number" value="${g.fiber||35}"></div>
+        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Sucres MAX (g)</strong><input id="ms_sugarWarn" type="number" value="${g.sugarWarn||40}"><input id="ms_sugar" type="number" value="${g.sugar}"></div>
+        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Sel MAX (g)</strong><input id="ms_saltWarn" type="number" step="0.5" value="${g.saltWarn||3.5}"><input id="ms_salt" type="number" step="0.5" value="${g.salt}"></div>
+        <div class="card-row" style="margin:10px 0;"><span>Afficher Sucre / Fibres / Sel</span><button class="btn ${state.meals.showMicros?'btn-accent':'btn-ghost'} btn-sm" onclick="state.meals.showMicros=!state.meals.showMicros;saveState();renderMeals();">${state.meals.showMicros?'Oui':'Non'}</button></div>
+        <button class="btn btn-accent" style="width:100%;" onclick="['kcal','kcalMin','kcalMax','prot','protMin','carb','carbMin','fat','fatMin','fiberMin','fiber','sugarWarn','sugar','saltWarn','salt'].forEach(k=>state.meals.goals[k]=parseFloat(document.getElementById('ms_'+k).value)||0);saveState();toast('Objectifs sauvés !');">Sauvegarder objectifs</button>
       </div>
       <div class="card"><div class="section-lbl" style="margin-top:0;">Créneaux actifs</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">${ALL_SLOTS.map(s=>{const on=state.meals.activeSlots.includes(s.id);return `<div class="check-pill ${on?'done':''}" onclick="toggleMealSlot('${s.id}')">${on?'✓':'○'} ${s.label}</div>`;}).join('')}</div>
       </div>
       <div class="card"><div class="section-lbl" style="margin-top:0;">Hydratation</div>
-        <div class="grid-2">
-          <div class="fg"><label>Contenant rapide</label><select onchange="state.meals.waterUnitMl=+this.value;saveState();renderMeals();">${units.map(([v,l])=>`<option value="${v}" ${state.meals.waterUnitMl==v?'selected':''}>${l}</option>`).join('')}</select></div>
-          <div class="fg"><label>Objectif eau (mL)</label><input type="number" step="250" value="${state.meals.waterGoalMl}" onchange="state.meals.waterGoalMl=+this.value||2000;saveState();"></div>
-        </div>
+        <div class="grid-2"><div class="fg"><label>Contenant</label><select onchange="state.meals.waterUnitMl=+this.value;saveState();renderMeals();">${units.map(([v,l])=>`<option value="${v}" ${state.meals.waterUnitMl==v?'selected':''}>${l}</option>`).join('')}</select></div><div class="fg"><label>Objectif (mL)</label><input type="number" step="250" value="${state.meals.waterGoalMl}" onchange="state.meals.waterGoalMl=+this.value||2000;saveState();"></div></div>
       </div>
       <div class="card"><div class="section-lbl" style="margin-top:0;">Favoris 1-tap (${state.meals.favorites.length})</div>
-        ${state.meals.favorites.map(fv=>`<div class="card-row" style="padding:6px 0;border-top:1px solid var(--border);font-size:0.82rem;"><span>${esc(fv.name)} (${fv.grams}g → ${fv.slot})</span><button class="btn btn-danger btn-sm" onclick="state.meals.favorites=state.meals.favorites.filter(x=>x.id!=='${fv.id}');saveState();renderMeals();">✕</button></div>`).join('')||'<div class="muted">Ajoute un aliment/recette en favori depuis la Banque ou + Ajouter.</div>'}
+        ${state.meals.favorites.map(fv=>`<div class="card-row" style="padding:6px 0;border-top:1px solid var(--border);font-size:0.82rem;"><span>${esc(fv.name)} (${fv.grams}g → ${fv.slot})</span><button class="btn btn-danger btn-sm" onclick="state.meals.favorites=state.meals.favorites.filter(x=>x.id!=='${fv.id}');saveState();renderMeals();">✕</button></div>`).join('')||'<div class="muted">Ajoute un favori depuis la Banque ou + Ajouter.</div>'}
       </div>`;
   }
+}
+
+function buildWeekReportText(customPlan = null, label = 'Semaine en cours') {
+  const planObj = customPlan || state.meals.plan, g = state.meals.goals;
+  const dm = DAYS.map((_,i)=>calcDayMacros(i, planObj)), act = dm.filter(x=>x.kcal>0).length||1;
+  const tot = {kcal:0,prot:0,carb:0,sugar:0,fat:0,fiber:0,salt:0}; dm.forEach(x=>Object.keys(tot).forEach(k=>tot[k]+=x[k]));
+  const lines = [`=== BILAN ${label.toUpperCase()} (${act}j remplis) ===`, `Objectifs: ${g.kcal}kcal | P:${g.protMin}-${g.prot}g | G:${g.carb}g | L:${g.fat}g | Sucre<${g.sugar}g | Fib>${g.fiberMin}g | Sel<${g.salt}g`, `Moy/jour: ${Math.round(tot.kcal/act)}kcal | P:${(tot.prot/act).toFixed(0)}g | G:${(tot.carb/act).toFixed(0)}g | L:${(tot.fat/act).toFixed(0)}g | Sucre:${(tot.sugar/act).toFixed(0)}g | Fib:${(tot.fiber/act).toFixed(0)}g | Sel:${(tot.salt/act).toFixed(1)}g`];
+  DAYS.forEach((dN,i) => {
+    const m = dm[i]; if (!m.kcal) return;
+    const foods = []; Object.values(planObj[String(i)]||{}).forEach(arr=>(arr||[]).forEach(en=>{ const n = en.type==='food'?getFood(en.refId)?.name:en.type==='recipe'?getRecipe(en.refId)?.name:en.name; if(n) foods.push(`${n}(${Math.round(en.grams)}g)`); }));
+    lines.push(`${dN}: ${Math.round(m.kcal)}kcal P${Math.round(m.prot)}/G${Math.round(m.carb)}/L${Math.round(m.fat)} | ${foods.join(', ')}`);
+  });
+  return lines.join('\n');
+}
+function copyWeekReport(archId) {
+  const ar = archId ? state.meals.archives.find(x=>x.id===archId) : null;
+  const txt = buildWeekReportText(ar?ar.plan:null, ar?ar.label:'Semaine en cours');
+  copyTextSafe(txt).then(ok => toast(ok ? 'Bilan semaine copié pour Gemini !' : 'Copie impossible'));
+}
+async function askWeekAIReview(archId) {
+  const ar = archId ? state.meals.archives.find(x=>x.id===archId) : null;
+  const txt = buildWeekReportText(ar?ar.plan:null, ar?ar.label:'Semaine en cours');
+  openModal(e('✨')+'Avis IA Semaine', `<div id="wkAiOut" class="muted">Analyse légère en cours...</div>`);
+  try {
+    const ans = await callOnlineAI(`Voici mon bilan alimentaire compact:\n${txt}\nDonne 3 points précis (points forts, manques ou excès, et 1 ajustement concret) en français, style concis.`, null, false);
+    if (ar) { ar.aiReview = ans.trim(); saveState(); }
+    document.getElementById('wkAiOut').innerHTML = `<div style="white-space:pre-line;font-size:0.84rem;line-height:1.5;">${esc(ans.trim())}</div>`;
+  } catch (err) { document.getElementById('wkAiOut').innerHTML = `<span style="color:var(--danger);">${esc(err.message)}</span>`; }
+}
+function openArchiveWeekModal() {
+  const def = 'Semaine du ' + new Date().toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' });
+  openModal('Archiver cette semaine', `<div class="fg"><label>Nom de la semaine</label><input id="aw_lbl" value="${def}"></div>
+    <div class="grid-2"><button class="btn btn-ghost" onclick="saveArchiveWeek(false)">Archiver & Garder</button><button class="btn btn-accent" onclick="saveArchiveWeek(true)">Archiver & Vider</button></div>`);
+}
+function saveArchiveWeek(clearAfter) {
+  const lbl = document.getElementById('aw_lbl').value.trim() || 'Semaine';
+  const dm = DAYS.map((_,i)=>calcDayMacros(i)), act = dm.filter(x=>x.kcal>0).length||1;
+  const tot = {kcal:0,prot:0,carb:0,fat:0}; dm.forEach(x=>{tot.kcal+=x.kcal;tot.prot+=x.prot;tot.carb+=x.carb;tot.fat+=x.fat;});
+  state.meals.archives.unshift({ id:'wa_'+Date.now(), label:lbl, date:new Date().toISOString().slice(0,10), plan:JSON.parse(JSON.stringify(state.meals.plan)), avg:{ kcal:Math.round(tot.kcal/act), prot:Math.round(tot.prot/act), carb:Math.round(tot.carb/act), fat:Math.round(tot.fat/act) }, aiReview:'' });
+  if (clearAfter) state.meals.plan = {'0':{},'1':{},'2':{},'3':{},'4':{},'5':{},'6':{}};
+  saveState(); closeModal(); renderMeals(); toast('Semaine archivée !');
+}
+function viewArchivedWeek(id) {
+  const ar = state.meals.archives.find(x=>x.id===id); if (!ar) return;
+  openModal(ar.label, `
+    <div class="card" style="background:var(--bg);font-size:0.82rem;margin-bottom:10px;">
+      <strong>Moyenne / jour :</strong> ${ar.avg.kcal} kcal • P:${ar.avg.prot}g G:${ar.avg.carb}g L:${ar.avg.fat}g
+      ${ar.aiReview ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);white-space:pre-line;color:var(--pastel-lav);">${esc(ar.aiReview)}</div>` : ''}
+    </div>
+    <div class="grid-2" style="margin-bottom:8px;">
+      <button class="btn btn-ghost btn-sm" onclick="copyWeekReport('${ar.id}')">📋 Copier bilan</button>
+      <button class="btn btn-ghost btn-sm" onclick="askWeekAIReview('${ar.id}')">✨ Avis IA</button>
+    </div>
+    <div class="grid-2">
+      <button class="btn btn-accent btn-sm" onclick="if(confirm('Remplacer ton planning actuel par cette semaine ?')){state.meals.plan=JSON.parse(JSON.stringify(state.meals.archives.find(x=>x.id==='${ar.id}').plan));saveState();closeModal();renderMeals();toast('Semaine rechargée !');}">🔄 Recharger</button>
+      <button class="btn btn-danger btn-sm" onclick="state.meals.archives=state.meals.archives.filter(x=>x.id!=='${ar.id}');saveState();closeModal();renderMeals();">Supprimer</button>
+    </div>`);
+}
+
+function openMealEntryDetailModal(dayIdx, slotId, idx) {
+  const en = (state.meals.plan[String(dayIdx)]||{})[slotId]?.[idx]; if (!en) return;
+  window._detCtx = { dayIdx, slotId, idx };
+  const isFood = en.type==='food', isRec = en.type==='recipe', f = isFood?getFood(en.refId):null, r = isRec?getRecipe(en.refId):null;
+  const name = f?.name || r?.name || en.name || 'Plat';
+  const unitName = f?.unitName || (isRec?'portion':'unité'), unitGrams = f?.unitGrams || (isRec?Math.round(calcRecipeTotals(r).grams)||100:100);
+  window._detUnit = { canQt:isFood||isRec, unitName, unitGrams, mode: en.qtyLabel?'qt':'g' };
+  const initVal = en.qtyLabel ? (parseFloat(en.qtyLabel)||1) : Math.round(en.grams||100);
+
+  openModal(name, `
+    ${(isFood||isRec)?`<div class="card-row" style="margin-bottom:8px;">
+      <div class="unit-sw"><button id="du_g" class="${window._detUnit.mode==='g'?'on':''}" onclick="setDetUnit('g')">g</button><button id="du_qt" class="${window._detUnit.mode==='qt'?'on':''}" onclick="setDetUnit('qt')">qt (${esc(unitName)})</button></div>
+      <input type="number" id="det_qty" value="${initVal}" step="0.5" oninput="refreshDetPreview()" style="max-width:130px;text-align:center;font-weight:800;">
+    </div>`:''}
+    <div class="card" id="det_macros" style="background:var(--bg);font-size:0.8rem;"></div>
+    <div class="fg"><label>Créneau</label><select id="det_slot">${state.meals.activeSlots.map(s=>`<option value="${s}" ${s===slotId?'selected':''}>${ALL_SLOTS.find(x=>x.id===s)?.label||s}</option>`).join('')}</select></div>
+    <div class="grid-2" style="margin-bottom:8px;">
+      <button class="btn btn-accent" onclick="saveDetEntry()">Enregistrer</button>
+      <button class="btn btn-danger" onclick="removeMealEntry(${dayIdx},'${slotId}',${idx});closeModal();">Supprimer</button>
+    </div>
+    <div class="grid-2">
+      ${(isFood||isRec)?`<button class="btn btn-ghost btn-sm" onclick="closeModal();${isFood?`openFoodModal({},'${en.refId}')`:`openRecipeModal('${en.refId}')`}">✏️ Éditer source</button>`:'<div></div>'}
+      <button class="btn btn-ghost btn-sm" onclick="pinDetFav()">⭐ Favori 1-tap</button>
+    </div>
+  `);
+  refreshDetPreview();
+}
+function setDetUnit(m) {
+  window._detUnit.mode = m;
+  document.getElementById('du_g').classList.toggle('on', m==='g');
+  document.getElementById('du_qt').classList.toggle('on', m==='qt');
+  document.getElementById('det_qty').value = m==='qt' ? 1 : window._detUnit.unitGrams;
+  refreshDetPreview();
+}
+function refreshDetPreview() {
+  const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx], g = state.meals.goals;
+  let grams = en.grams;
+  if (window._detUnit.canQt) {
+    const v = parseFloat(document.getElementById('det_qty')?.value)||0;
+    grams = window._detUnit.mode==='qt' ? v * window._detUnit.unitGrams : v;
+  }
+  const m = calcEntryMacros({ ...en, grams }), pct = x => g[x]>0 ? Math.round((m[x]/g[x])*100)+'%' : '—';
+  document.getElementById('det_macros').innerHTML = `
+    <div style="font-weight:800;margin-bottom:6px;color:var(--pastel-mint);">Portion (${Math.round(grams)}g) — % objectif jour</div>
+    <div class="grid-2" style="gap:4px;">
+      <div>Kcal: <strong>${Math.round(m.kcal)}</strong> (${pct('kcal')})</div><div>Prot: <strong>${m.prot.toFixed(1)}g</strong> (${pct('prot')})</div>
+      <div>Gluc: <strong>${m.carb.toFixed(1)}g</strong> (${pct('carb')})</div><div>Lip: <strong>${m.fat.toFixed(1)}g</strong> (${pct('fat')})</div>
+      <div>Sucre: <strong>${m.sugar.toFixed(1)}g</strong> (${pct('sugar')})</div><div>Fibres: <strong>${m.fiber.toFixed(1)}g</strong></div>
+      <div>Sel: <strong>${m.salt.toFixed(2)}g</strong> (${pct('salt')})</div>
+    </div>`;
+}
+function saveDetEntry() {
+  const { dayIdx, slotId, idx } = window._detCtx, arr = state.meals.plan[String(dayIdx)][slotId], en = arr[idx];
+  if (window._detUnit.canQt) {
+    const v = parseFloat(document.getElementById('det_qty').value)||0; if (v<=0) return;
+    if (window._detUnit.mode==='qt') { en.grams = v * window._detUnit.unitGrams; en.qtyLabel = `${v} ${window._detUnit.unitName}`; }
+    else { en.grams = v; delete en.qtyLabel; }
+  }
+  const newSlot = document.getElementById('det_slot').value;
+  if (newSlot !== slotId) { arr.splice(idx,1); if(!state.meals.plan[String(dayIdx)][newSlot]) state.meals.plan[String(dayIdx)][newSlot]=[]; state.meals.plan[String(dayIdx)][newSlot].push(en); }
+  saveState(); closeModal(); renderMeals(); toast('Mis à jour !');
+}
+function pinDetFav() {
+  const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx];
+  const name = en.type==='food'?getFood(en.refId)?.name:en.type==='recipe'?getRecipe(en.refId)?.name:en.name;
+  if (!en.refId) return toast('Sauvegarde d\'abord ce plat en aliment !');
+  state.meals.favorites.push({ id:'fav_'+Date.now(), type:en.type, refId:en.refId, grams:en.grams, name, slot:slotId });
+  saveState(); toast('Épinglé en favori !');
 }
 
 function renderBankCards(q) {
@@ -877,11 +1027,11 @@ function renderBankCards(q) {
   if (bankFilter==='ALL' || bankFilter==='RECIPES' || bankFilter==='SAUCES') {
     html += state.meals.recipes.filter(r => r.name.toLowerCase().includes(ql) && (bankFilter==='ALL' || (bankFilter==='SAUCES'?r.isSauce:!r.isSauce))).map(r => {
       const t = calcRecipeTotals(r);
-      return `<div class="card" style="padding:11px 13px;"><div class="card-row"><div><strong>${r.isSauce?'[Sauce] ':'[Recette] '}${esc(r.name)}</strong><div class="muted" style="font-size:0.74rem;">${Math.round(t.grams)}g • ${Math.round(t.kcal)} kcal • P:${t.prot.toFixed(0)}g G:${t.carb.toFixed(0)}g L:${t.fat.toFixed(0)}g</div></div><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="pinFavorite('recipe','${r.id}',${Math.round(t.grams)},'${esc(r.name)}')">⭐</button><button class="btn btn-danger btn-sm" onclick="state.meals.recipes=state.meals.recipes.filter(x=>x.id!=='${r.id}');saveState();renderMeals();">✕</button></div></div></div>`;
+      return `<div class="card" style="padding:11px 13px;"><div class="card-row"><div><strong>${r.isSauce?'[Sauce] ':'[Recette] '}${esc(r.name)}</strong><div class="muted" style="font-size:0.74rem;">${Math.round(t.grams)}g • ${Math.round(t.kcal)} kcal • P:${t.prot.toFixed(0)}g G:${t.carb.toFixed(0)}g L:${t.fat.toFixed(0)}g</div></div><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="openRecipeModal('${r.id}')">✏️</button><button class="btn btn-ghost btn-sm" onclick="pinFavorite('recipe','${r.id}',${Math.round(t.grams)},'${esc(r.name)}')">⭐</button><button class="btn btn-danger btn-sm" onclick="state.meals.recipes=state.meals.recipes.filter(x=>x.id!=='${r.id}');saveState();renderMeals();">✕</button></div></div></div>`;
     }).join('');
   }
   if (bankFilter==='ALL' || bankFilter==='FOODS') {
-    html += state.meals.foods.filter(f=>f.name.toLowerCase().includes(ql)).map(f => `<div class="card" style="padding:11px 13px;"><div class="card-row"><div><strong>${esc(f.name)}</strong> <span class="muted">(100g)</span><div class="muted" style="font-size:0.74rem;">${Math.round(f.kcal)} kcal • P:${f.prot}g G:${f.carb}g L:${f.fat}g</div></div><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="pinFavorite('food','${f.id}',100,'${esc(f.name)}')">⭐</button><button class="btn btn-danger btn-sm" onclick="state.meals.foods=state.meals.foods.filter(x=>x.id!=='${f.id}');saveState();renderMeals();">✕</button></div></div></div>`).join('');
+    html += state.meals.foods.filter(f=>f.name.toLowerCase().includes(ql)).map(f => `<div class="card" style="padding:11px 13px;"><div class="card-row"><div><strong>${esc(f.name)}</strong> <span class="muted">(100g)</span><div class="muted" style="font-size:0.74rem;">${Math.round(f.kcal)} kcal • P:${f.prot}g G:${f.carb}g L:${f.fat}g</div></div><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="openFoodModal({},'${f.id}')">✏️</button><button class="btn btn-ghost btn-sm" onclick="pinFavorite('food','${f.id}',100,'${esc(f.name)}')">⭐</button><button class="btn btn-danger btn-sm" onclick="state.meals.foods=state.meals.foods.filter(x=>x.id!=='${f.id}');saveState();renderMeals();">✕</button></div></div></div>`).join('');
   }
   return html || '<div class="card muted">Aucun élément.</div>';
 }
@@ -903,9 +1053,7 @@ function toggleMealSlot(id) {
   else { state.meals.activeSlots.push(id); state.meals.activeSlots.sort((a,b)=>ALL_SLOTS.findIndex(x=>x.id===a)-ALL_SLOTS.findIndex(x=>x.id===b)); }
   saveState(); renderMeals();
 }
-function openCopyDayModal(srcDay) {
-  openModal(`Copier ${DAYS[srcDay]} vers...`, `<div class="grid-3">${DAYS.map((n,i)=>i===srcDay?'':`<button class="btn btn-ghost" onclick="state.meals.plan['${i}']=JSON.parse(JSON.stringify(state.meals.plan['${srcDay}']||{}));saveState();closeModal();toast('${DAYS[srcDay]} copié sur ${n} !');">${n}</button>`).join('')}</div>`);
-}
+function openCopyDayModal(srcDay) { openModal(`Copier ${DAYS[srcDay]} vers...`, `<div class="grid-3">${DAYS.map((n,i)=>i===srcDay?'':`<button class="btn btn-ghost" onclick="state.meals.plan['${i}']=JSON.parse(JSON.stringify(state.meals.plan['${srcDay}']||{}));saveState();closeModal();toast('${DAYS[srcDay]} copié sur ${n} !');">${n}</button>`).join('')}</div>`); }
 async function openAISuggestMealModal(dayIdx) {
   const m = calcDayMacros(dayIdx), g = state.meals.goals, remK = Math.max(0,Math.round(g.kcal-m.kcal)), remP = Math.max(0,Math.round(g.prot-m.prot));
   openModal(e('✨')+'Idées repas IA', `<div class="muted" style="margin-bottom:10px;">Reste : <strong>${remK} kcal</strong> • <strong>${remP}g prot</strong></div><div id="aiSugOut"><div class="muted">Recherche d'idées...</div></div>`);
@@ -930,35 +1078,21 @@ function switchAddMealTab(tab) {
   if (tab === 'existing') {
     body.innerHTML = `<div class="fg"><input id="me_search" placeholder="Commence à taper (ex: riz, yaourt, œuf...)" oninput="renderMealAutoList(this.value)" autofocus></div>
       <div class="auto-list" id="me_autolist"></div>
-      <div class="card-row" style="margin-bottom:8px;">
-        <div class="unit-sw"><button id="uw_g" class="on" onclick="setMealUnit('g')">g</button><button id="uw_qt" onclick="setMealUnit('qt')">qt (unité)</button></div>
-        <input type="number" id="me_grams" value="100" step="0.5" oninput="updateMealPreview()" style="max-width:130px;text-align:center;font-weight:800;">
-      </div>
+      <div class="card-row" style="margin-bottom:8px;"><div class="unit-sw"><button id="uw_g" class="on" onclick="setMealUnit('g')">g</button><button id="uw_qt" onclick="setMealUnit('qt')">qt (unité)</button></div><input type="number" id="me_grams" value="100" step="0.5" oninput="updateMealPreview()" style="max-width:130px;text-align:center;font-weight:800;"></div>
       <div class="card" id="me_preview" style="background:var(--bg);font-size:0.8rem;">Sélectionne un aliment ci-dessus.</div>
       <div class="grid-2"><button class="btn btn-ghost" onclick="saveCurrentAsFav()">⭐ Favori</button><button class="btn btn-accent" onclick="confirmAddExistingMeal()">+ Ajouter</button></div>`;
     renderMealAutoList('');
   } else if (tab === 'barcode') {
     body.innerHTML = `<div id="scannerBox"><video id="scannerVideo" playsinline autoplay muted></video></div><button class="btn btn-accent" style="width:100%;margin-bottom:10px;" onclick="startBarcodeScanner(true)">Scanner caméra</button><div class="fg"><label>Code-barres ou nom</label><div style="display:flex;gap:6px;"><input id="offQuery" placeholder="3017620422003 ou Skyr"><button class="btn btn-ghost" onclick="searchOpenFoodFacts(true)">Chercher</button></div></div><div class="fg"><label>Grammage (g)</label><input id="offMealGrams" type="number" value="100"></div><div id="offResults" style="max-height:200px;overflow-y:auto;"></div>`;
   } else {
-    body.innerHTML = `
-      <input type="file" id="aiMealCam" accept="image/*" capture="environment" style="display:none;" onchange="handleMealPhoto(this)">
-      <input type="file" id="aiMealGal" accept="image/*" style="display:none;" onchange="handleMealPhoto(this)">
-      <div style="display:flex;gap:6px;margin-bottom:8px;">
-        <button class="btn btn-ghost" style="flex:1;" onclick="document.getElementById('aiMealCam').click()">${e('📷')}Appareil photo</button>
-        <button class="btn btn-ghost" style="flex:1;" onclick="document.getElementById('aiMealGal').click()">${e('🖼️')}Galerie</button>
-        <button class="btn btn-danger btn-sm" id="aiPhotoClear" style="display:none;" onclick="window._aiPhotoB64=null;document.getElementById('aiPhotoPrev').style.display='none';this.style.display='none';">✕</button>
-      </div>
+    body.innerHTML = `<input type="file" id="aiMealCam" accept="image/*" capture="environment" style="display:none;" onchange="handleMealPhoto(this)"><input type="file" id="aiMealGal" accept="image/*" style="display:none;" onchange="handleMealPhoto(this)">
+      <div style="display:flex;gap:6px;margin-bottom:8px;"><button class="btn btn-ghost" style="flex:1;" onclick="document.getElementById('aiMealCam').click()">${e('📷')}Appareil photo</button><button class="btn btn-ghost" style="flex:1;" onclick="document.getElementById('aiMealGal').click()">${e('🖼️')}Galerie</button><button class="btn btn-danger btn-sm" id="aiPhotoClear" style="display:none;" onclick="window._aiPhotoB64=null;document.getElementById('aiPhotoPrev').style.display='none';this.style.display='none';">✕</button></div>
       <img id="aiPhotoPrev" style="display:none;width:100%;max-height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px;border:1px solid var(--border);"><div class="fg"><label>Description</label><textarea id="aiMealDesc" rows="2" placeholder="Ex: 180g poulet, 200g riz cuit..."></textarea></div><div class="fg"><label>Portion mangée en g (optionnel)</label><input id="aiMealPortion" type="number" placeholder="Vide = plat entier"></div><button class="btn btn-accent" style="width:100%;margin-bottom:8px;" onclick="analyzeMealWithAI()">Analyser avec l'IA</button><div id="aiMealOut"></div>`;
   }
 }
 function setMealUnit(mode) {
-  mealUnitMode = mode;
-  document.getElementById('uw_g').classList.toggle('on', mode==='g');
-  document.getElementById('uw_qt').classList.toggle('on', mode==='qt');
-  const it = window._selMealItem;
-  if (mode === 'qt') document.getElementById('me_grams').value = 1;
-  else document.getElementById('me_grams').value = it?.defG || 100;
-  updateMealPreview();
+  mealUnitMode = mode; document.getElementById('uw_g').classList.toggle('on', mode==='g'); document.getElementById('uw_qt').classList.toggle('on', mode==='qt');
+  document.getElementById('me_grams').value = mode==='qt' ? 1 : (window._selMealItem?.defG || 100); updateMealPreview();
 }
 function renderMealAutoList(q) {
   const ql = normalizeStr(q);
@@ -975,16 +1109,12 @@ function renderMealAutoList(q) {
 }
 function selectAutoMeal(type, refId, defG, name, unitName, unitGrams) {
   window._selMealItem = { type, refId, name, defG, unitName, unitGrams };
-  document.getElementById('me_grams').value = mealUnitMode==='qt' ? 1 : defG;
-  renderMealAutoList(document.getElementById('me_search').value);
+  document.getElementById('me_grams').value = mealUnitMode==='qt' ? 1 : defG; renderMealAutoList(document.getElementById('me_search').value);
 }
 function getComputedMealGrams() {
   const it = window._selMealItem, val = parseFloat(document.getElementById('me_grams')?.value) || 0;
   if (!it) return { grams:0, qtyLabel:null };
-  if (mealUnitMode === 'qt') {
-    const ug = it.unitGrams || 100;
-    return { grams: val * ug, qtyLabel: `${val} ${it.unitName||'u'}` };
-  }
+  if (mealUnitMode === 'qt') return { grams: val*(it.unitGrams||100), qtyLabel:`${val} ${it.unitName||'u'}` };
   return { grams: val, qtyLabel: null };
 }
 function updateMealPreview() {
@@ -997,16 +1127,10 @@ function confirmAddExistingMeal() {
   const { grams, qtyLabel } = getComputedMealGrams(); if (!grams || grams<=0) return alert('Quantité invalide.');
   pushMealEntry(mealCtx.dayIdx, mealCtx.slotId, { type:it.type, refId:it.refId, grams, qtyLabel });
 }
-function openFoodModal(prefill={}) {
-  openModal('Nouvel aliment (100g)', `<div class="fg"><label>Nom</label><input id="nf_name" value="${esc(prefill.name||'')}"></div>
-    <div class="grid-2"><div class="fg"><label>Kcal / 100g</label><input id="nf_kcal" type="number" step="0.1" value="${prefill.kcal??''}"></div><div class="fg"><label>Prot (g)</label><input id="nf_prot" type="number" step="0.1" value="${prefill.prot??''}"></div><div class="fg"><label>Gluc (g)</label><input id="nf_carb" type="number" step="0.1" value="${prefill.carb??''}"></div><div class="fg"><label>Sucres (g)</label><input id="nf_sugar" type="number" step="0.1" value="${prefill.sugar??0}"></div><div class="fg"><label>Lip (g)</label><input id="nf_fat" type="number" step="0.1" value="${prefill.fat??''}"></div><div class="fg"><label>Fibres (g)</label><input id="nf_fiber" type="number" step="0.1" value="${prefill.fiber??0}"></div><div class="fg"><label>Sel (g)</label><input id="nf_salt" type="number" step="0.01" value="${prefill.salt??0}"></div></div>
-    <div class="grid-2"><div class="fg"><label>Nom unité (opt, ex: yaourt)</label><input id="nf_un" value="${esc(prefill.unitName||'')}" placeholder="yaourt, pot..."></div><div class="fg"><label>Poids d'1 unité (g)</label><input id="nf_ug" type="number" value="${prefill.unitGrams||''}" placeholder="Ex: 115"></div></div>
-    <button class="btn btn-accent" style="width:100%;" onclick="const n=document.getElementById('nf_name').value.trim(),k=parseFloat(document.getElementById('nf_kcal').value);if(!n||isNaN(k))return;state.meals.foods.unshift({id:'f_'+Date.now(),name:n,kcal:k,prot:+document.getElementById('nf_prot').value||0,carb:+document.getElementById('nf_carb').value||0,sugar:+document.getElementById('nf_sugar').value||0,fat:+document.getElementById('nf_fat').value||0,fiber:+document.getElementById('nf_fiber').value||0,salt:+document.getElementById('nf_salt').value||0,unitName:document.getElementById('nf_un').value.trim()||null,unitGrams:parseFloat(document.getElementById('nf_ug').value)||null});saveState();closeModal();renderMeals();">Enregistrer</button>`);
-}
 function saveCurrentAsFav() {
   const it = window._selMealItem; if (!it) return;
-  const g = parseFloat(document.getElementById('me_grams').value) || 100;
-  state.meals.favorites.push({ id:'fav_'+Date.now(), type:it.type, refId:it.refId, grams:g, name:it.name, slot:mealCtx.slotId });
+  const { grams } = getComputedMealGrams();
+  state.meals.favorites.push({ id:'fav_'+Date.now(), type:it.type, refId:it.refId, grams:grams||100, name:it.name, slot:mealCtx.slotId });
   saveState(); toast('Ajouté aux favoris 1-tap !');
 }
 function pushMealEntry(dayIdx, slotId, entry) {
@@ -1015,23 +1139,30 @@ function pushMealEntry(dayIdx, slotId, entry) {
   if (!state.meals.plan[dKey][slotId]) state.meals.plan[dKey][slotId] = [];
   state.meals.plan[dKey][slotId].push(entry); saveState(); closeModal(); renderMeals(); toast('Ajouté !');
 }
+function openFoodModal(prefill={}, editId=null) {
+  const f = editId ? getFood(editId) : prefill;
+  window._editFoodId = editId || null;
+  openModal(editId?'Modifier aliment':'Nouvel aliment (100g)', `<div class="fg"><label>Nom</label><input id="nf_name" value="${esc(f.name||'')}"></div>
+    <div class="grid-2"><div class="fg"><label>Kcal / 100g</label><input id="nf_kcal" type="number" step="0.1" value="${f.kcal??''}"></div><div class="fg"><label>Prot (g)</label><input id="nf_prot" type="number" step="0.1" value="${f.prot??''}"></div><div class="fg"><label>Gluc (g)</label><input id="nf_carb" type="number" step="0.1" value="${f.carb??''}"></div><div class="fg"><label>Sucres (g)</label><input id="nf_sugar" type="number" step="0.1" value="${f.sugar??0}"></div><div class="fg"><label>Lip (g)</label><input id="nf_fat" type="number" step="0.1" value="${f.fat??''}"></div><div class="fg"><label>Fibres (g)</label><input id="nf_fiber" type="number" step="0.1" value="${f.fiber??0}"></div><div class="fg"><label>Sel (g)</label><input id="nf_salt" type="number" step="0.01" value="${f.salt??0}"></div></div>
+    <div class="grid-2"><div class="fg"><label>Nom unité (opt)</label><input id="nf_un" value="${esc(f.unitName||'')}" placeholder="yaourt, pot..."></div><div class="fg"><label>Poids d'1 unité (g)</label><input id="nf_ug" type="number" value="${f.unitGrams||''}" placeholder="Ex: 115"></div></div>
+    <button class="btn btn-accent" style="width:100%;" onclick="saveFoodFromModal()">Enregistrer</button>`);
+}
+function saveFoodFromModal() {
+  const n = document.getElementById('nf_name').value.trim(), k = parseFloat(document.getElementById('nf_kcal').value);
+  if (!n || isNaN(k)) return alert('Nom et kcal requis.');
+  const obj = { name:n, kcal:k, prot:+document.getElementById('nf_prot').value||0, carb:+document.getElementById('nf_carb').value||0, sugar:+document.getElementById('nf_sugar').value||0, fat:+document.getElementById('nf_fat').value||0, fiber:+document.getElementById('nf_fiber').value||0, salt:+document.getElementById('nf_salt').value||0, unitName:document.getElementById('nf_un').value.trim()||null, unitGrams:parseFloat(document.getElementById('nf_ug').value)||null };
+  if (window._editFoodId) Object.assign(getFood(window._editFoodId), obj);
+  else state.meals.foods.unshift({ id:'f_'+Date.now(), ...obj });
+  saveState(); closeModal(); renderMeals(); toast(window._editFoodId?'Aliment modifié !':'Aliment ajouté !');
+}
 function handleMealPhoto(inp) {
-  const file = inp.files?.[0]; if (!file) return;
-  const r = new FileReader();
-  r.onload = (ev) => {
-    const img = new Image();
-    img.onload = () => {
-      const max=800, ratio=Math.min(1,max/Math.max(img.width,img.height)), cv=document.createElement('canvas');
-      cv.width=img.width*ratio; cv.height=img.height*ratio; cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-      const dataUrl = cv.toDataURL('image/jpeg',0.75); window._aiPhotoB64 = dataUrl.split(',')[1];
-      const prev=document.getElementById('aiPhotoPrev'); prev.src=dataUrl; prev.style.display='block'; document.getElementById('aiPhotoClear').style.display='inline-flex';
-    }; img.src = ev.target.result;
-  }; r.readAsDataURL(file);
+  const file = inp.files?.[0]; if (!file) return; const r = new FileReader();
+  r.onload = (ev) => { const img = new Image(); img.onload = () => { const max=800, ratio=Math.min(1,max/Math.max(img.width,img.height)), cv=document.createElement('canvas'); cv.width=img.width*ratio; cv.height=img.height*ratio; cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height); const dUrl = cv.toDataURL('image/jpeg',0.75); window._aiPhotoB64 = dUrl.split(',')[1]; const prev=document.getElementById('aiPhotoPrev'); prev.src=dUrl; prev.style.display='block'; document.getElementById('aiPhotoClear').style.display='inline-flex'; }; img.src = ev.target.result; }; r.readAsDataURL(file);
 }
 async function analyzeMealWithAI() {
   const desc = document.getElementById('aiMealDesc').value.trim(), hasImg = !!window._aiPhotoB64;
   if (!desc && !hasImg) return alert('Décris ton plat ou ajoute une photo.');
-  const out = document.getElementById('aiMealOut'); out.innerHTML = '<div class="muted">Analyse IA en cours...</div>';
+  const out = document.getElementById('aiMealOut'); out.innerHTML = '<div class="muted">Analyse IA...</div>';
   const prompt = `${hasImg?'Identifie aliments et portions sur cette photo'+(desc?' ('+desc+')':''):'Analyse nutritionnelle exacte de: "'+desc+'"'}. JSON strict: {"name":"...","grams":250,"kcal":500,"prot":30,"carb":50,"sugar":4,"fat":15,"fiber":4,"salt":1}`;
   try {
     const raw = await callOnlineAI(prompt, window._aiPhotoB64, true), d = JSON.parse(raw.replace(/```json|```/g,'').trim());
@@ -1069,14 +1200,27 @@ async function searchOpenFoodFacts(forMeal) {
   try { const r=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6`), j=await r.json(), prods=(j.products||[]).filter(p=>p.product_name||p.product_name_fr); if(!prods.length){out.innerHTML='<div class="muted">Aucun résultat.</div>';return;} window._offTemp=prods.map(mapOFFProduct); out.innerHTML=window._offTemp.map((it,i)=>`<div class="card" style="padding:10px;margin-bottom:6px;"><div class="card-row"><div><strong>${esc(it.name)}</strong><div class="muted" style="font-size:0.72rem;">${it.kcal} kcal • P:${it.prot}g</div></div><button class="btn btn-accent btn-sm" onclick="importOFFItem(window._offTemp[${i}],${forMeal})">+ Ajouter</button></div></div>`).join(''); } catch(err){ out.innerHTML='<div class="muted">Erreur réseau.</div>'; }
 }
 let tempRecipeItems = [];
-function openRecipeModal() {
-  tempRecipeItems=[]; const opts=state.meals.foods.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('');
-  openModal('Créer une recette', `<div class="fg"><label>Nom</label><input id="nr_name" placeholder="Ex: Bowl Riz Poulet"></div><div class="grid-2" style="margin-bottom:8px;"><select id="nr_food">${opts}</select><div style="display:flex;gap:6px;"><input id="nr_grams" type="number" value="100"><button class="btn btn-ghost" onclick="addTempRecipeItem()">+</button></div></div><div id="nr_list" class="card" style="background:var(--bg);font-size:0.8rem;">Ajoute des ingrédients...</div><button class="btn btn-accent" style="width:100%;" onclick="const n=document.getElementById('nr_name').value.trim();if(!n||!tempRecipeItems.length)return;state.meals.recipes.unshift({id:'r_'+Date.now(),name:n,isSauce:false,items:[...tempRecipeItems]});saveState();closeModal();renderMeals();">Enregistrer</button>`);
+function openRecipeModal(editId=null) {
+  const r = editId ? getRecipe(editId) : null;
+  window._editRecipeId = editId || null;
+  tempRecipeItems = r ? JSON.parse(JSON.stringify(r.items)) : [];
+  const opts = state.meals.foods.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('');
+  openModal(r?'Modifier recette':'Créer une recette', `<div class="fg"><label>Nom</label><input id="nr_name" value="${esc(r?.name||'')}" placeholder="Ex: Bowl Riz Poulet"></div><div class="grid-2" style="margin-bottom:8px;"><select id="nr_food">${opts}</select><div style="display:flex;gap:6px;"><input id="nr_grams" type="number" value="100"><button class="btn btn-ghost" onclick="addTempRecipeItem()">+</button></div></div><div id="nr_list" class="card" style="background:var(--bg);font-size:0.8rem;"></div><button class="btn btn-accent" style="width:100%;" onclick="saveRecipeFromModal()">Enregistrer</button>`);
+  renderTempRecipeList();
 }
 function addTempRecipeItem() {
-  const foodId=document.getElementById('nr_food').value, grams=parseFloat(document.getElementById('nr_grams').value)||0; if(grams<=0)return; tempRecipeItems.push({foodId,grams});
-  const tot=calcRecipeTotals({items:tempRecipeItems});
-  document.getElementById('nr_list').innerHTML=tempRecipeItems.map((it,i)=>`<div class="card-row" style="padding:3px 0;"><span>${esc(getFood(it.foodId)?.name)} (${it.grams}g)</span><button class="btn btn-danger btn-sm" onclick="tempRecipeItems.splice(${i},1);addTempRecipeItem()">✕</button></div>`).join('')+`<div style="margin-top:6px;font-weight:800;color:var(--pastel-mint);">Total (${Math.round(tot.grams)}g) : ${Math.round(tot.kcal)} kcal</div>`;
+  const foodId=document.getElementById('nr_food').value, grams=parseFloat(document.getElementById('nr_grams').value)||0; if(grams<=0)return;
+  tempRecipeItems.push({foodId,grams}); renderTempRecipeList();
+}
+function renderTempRecipeList() {
+  const tot = calcRecipeTotals({items:tempRecipeItems});
+  document.getElementById('nr_list').innerHTML = tempRecipeItems.length ? tempRecipeItems.map((it,i)=>`<div class="card-row" style="padding:3px 0;"><span>${esc(getFood(it.foodId)?.name)} (${it.grams}g)</span><button class="btn btn-danger btn-sm" onclick="tempRecipeItems.splice(${i},1);renderTempRecipeList()">✕</button></div>`).join('')+`<div style="margin-top:6px;font-weight:800;color:var(--pastel-mint);">Total (${Math.round(tot.grams)}g) : ${Math.round(tot.kcal)} kcal</div>` : '<span class="muted">Ajoute des ingrédients...</span>';
+}
+function saveRecipeFromModal() {
+  const n = document.getElementById('nr_name').value.trim(); if (!n || !tempRecipeItems.length) return alert('Nom et ingrédients requis.');
+  if (window._editRecipeId) { const r=getRecipe(window._editRecipeId); r.name=n; r.items=[...tempRecipeItems]; }
+  else state.meals.recipes.unshift({ id:'r_'+Date.now(), name:n, isSauce:false, items:[...tempRecipeItems] });
+  saveState(); closeModal(); renderMeals(); toast(window._editRecipeId?'Recette modifiée !':'Recette créée !');
 }
 function openSauceAssistantModal() { openModal('Assistant Sauces', `<div class="fg"><label>Ingrédients (càs, càc, g, ml)</label><textarea id="sauceTxt" rows="3" placeholder="Ex: 2 cas huile d'olive, 1 cas vinaigre, 1 cac moutarde"></textarea></div><div class="grid-2" style="margin-bottom:10px;"><div class="fg"><label>Nom</label><input id="sauceName" value="Ma Sauce Maison"></div><div class="fg"><label>Dose prise (g)</label><input id="saucePortion" type="number" value="20" oninput="analyzeSauceLocal()"></div></div><div style="display:flex;gap:6px;margin-bottom:10px;"><button class="btn btn-accent" style="flex:1;" onclick="analyzeSauceLocal()">Calcul local</button><button class="btn btn-ghost" style="flex:1;" onclick="analyzeSauceOnlineAI()">IA En Ligne</button></div><div id="sauceResult"></div>`); }
 function normalizeStr(s) { return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
@@ -1512,21 +1656,24 @@ function renderSettings() {
   const s = state.settings, presets = ['#a7f3d0','#fbcfe8','#bef264','#67e8f9','#ddd6fe','#fed7aa','#fde68a'];
   document.getElementById('settings-body').innerHTML = `
     <div class="card">
-      <div class="section-lbl" style="margin-top:0;">Menus & Barre du bas (max 4 onglets)</div>
+      <div class="section-lbl" style="margin-top:0;">Onglets du bas (cocher + ordre)</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
         ${Object.entries(ALL_APPS).map(([k,v])=>{const on=s.navTabs.includes(k);return `<div class="check-pill ${on?'done':''}" onclick="toggleNavTab('${k}')">${on?'✓':'○'} ${v.lbl}</div>`;}).join('')}
       </div>
-      <div class="card-row" style="padding-top:8px;border-top:1px solid var(--border);">
-        <div><strong>Éviter les doublons sur l'Accueil</strong><div class="muted" style="font-size:0.72rem;">Cache les applis déjà présentes dans la barre du bas</div></div>
+      <div style="margin-bottom:10px;">
+        ${s.navTabs.map((k,i)=>`<div class="card-row" style="padding:4px 0;border-top:1px solid var(--border);font-size:0.8rem;"><span>${i+1}. <strong>${ALL_APPS[k]?.lbl||k}</strong></span><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="moveNavTab(${i},-1)">▲</button><button class="btn btn-ghost btn-sm" onclick="moveNavTab(${i},1)">▼</button></div></div>`).join('')}
+      </div>
+      <div class="section-lbl">Personnaliser l'Accueil</div>
+      ${s.homeBlocks.map((b,i)=>`<div class="card-row" style="padding:5px 0;border-top:1px solid var(--border);font-size:0.8rem;"><span>${esc(b.lbl)}</span><div style="display:flex;gap:4px;"><button class="btn ${b.show?'btn-accent':'btn-ghost'} btn-sm" onclick="state.settings.homeBlocks[${i}].show=!state.settings.homeBlocks[${i}].show;saveState();renderSettings();">${b.show?'Affiché':'Caché'}</button><button class="btn btn-ghost btn-sm" onclick="moveHomeBlock(${i},-1)">▲</button><button class="btn btn-ghost btn-sm" onclick="moveHomeBlock(${i},1)">▼</button></div></div>`).join('')}
+      <div class="card-row" style="padding-top:8px;margin-top:6px;border-top:1px solid var(--border);">
+        <div><strong>Éviter doublons sur Accueil</strong><div class="muted" style="font-size:0.72rem;">Cache les applis déjà en bas</div></div>
         <button class="btn ${s.hideNavCardsOnHome?'btn-accent':'btn-ghost'} btn-sm" onclick="state.settings.hideNavCardsOnHome=!state.settings.hideNavCardsOnHome;saveState();renderSettings();">${s.hideNavCardsOnHome?'Oui':'Non'}</button>
       </div>
     </div>
 
     <div class="card">
       <div class="section-lbl" style="margin-top:0;">Thème & Apparence</div>
-      <div class="grid-2" style="margin-bottom:10px;">
-        ${THEME_LIST.map(th=>`<button class="btn ${s.theme===th.id?'btn-accent':'btn-ghost'}" onclick="state.settings.theme='${th.id}';state.settings.accent='${th.acc}';saveState();applyTheme();renderSettings()">${esc(th.name)}</button>`).join('')}
-      </div>
+      <div class="grid-2" style="margin-bottom:10px;">${THEME_LIST.map(th=>`<button class="btn ${s.theme===th.id?'btn-accent':'btn-ghost'}" onclick="state.settings.theme='${th.id}';state.settings.accent='${th.acc}';saveState();applyTheme();renderSettings()">${esc(th.name)}</button>`).join('')}</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">${presets.map(c=>`<button onclick="state.settings.accent='${c}';saveState();applyTheme();renderSettings()" style="width:30px;height:30px;border-radius:9px;background:${c};border:2px solid ${s.accent===c?'#fff':'transparent'};cursor:pointer;"></button>`).join('')}<input type="color" value="${s.accent}" oninput="state.settings.accent=this.value;saveState();applyTheme();" style="width:42px;height:30px;padding:2px;"></div>
       <div class="grid-2" style="margin-bottom:10px;">
         <div class="fg"><label>Taille texte</label><select onchange="state.settings.textSize=this.value;saveState();applyTheme();"><option value="compact" ${s.textSize==='compact'?'selected':''}>Compact</option><option value="normal" ${s.textSize==='normal'?'selected':''}>Normal</option><option value="large" ${s.textSize==='large'?'selected':''}>Grand</option></select></div>
@@ -1547,16 +1694,21 @@ function renderSettings() {
     </div>
 
     <div class="card">
-      <div class="card-row" style="margin-bottom:10px;"><strong style="font-size:0.84rem;">Sauvegarde & Mise à jour</strong><span class="pill">v3.1</span></div>
-      <div class="grid-2" style="margin-bottom:8px;">
-        <button class="btn btn-accent" onclick="exportBackup()">Sauvegarder</button>
-        <button class="btn btn-ghost" onclick="importBackup()">Restaurer</button>
-      </div>
+      <div class="card-row" style="margin-bottom:10px;"><strong style="font-size:0.84rem;">LifeOS — Sauvegarde & Mise à jour</strong><span class="pill">v4.0</span></div>
+      <div class="grid-2" style="margin-bottom:8px;"><button class="btn btn-accent" onclick="exportBackup()">Sauvegarder</button><button class="btn btn-ghost" onclick="importBackup()">Restaurer</button></div>
       <button class="btn btn-ghost" style="width:100%;margin-bottom:8px;" onclick="location.replace(location.pathname+'?v='+Date.now())">Forcer l'actualisation (GitHub)</button>
       <button class="btn btn-danger" style="width:100%;" onclick="if(confirm('Tout réinitialiser ?')){localStorage.removeItem(APP_KEY);location.reload();}">Réinitialiser l'appli</button>
     </div>`;
 }
 
+function moveNavTab(i, dir) {
+  const a = state.settings.navTabs, j = i + dir; if (j<0 || j>=a.length) return;
+  [a[i], a[j]] = [a[j], a[i]]; saveState(); renderNav(); renderSettings();
+}
+function moveHomeBlock(i, dir) {
+  const a = state.settings.homeBlocks, j = i + dir; if (j<0 || j>=a.length) return;
+  [a[i], a[j]] = [a[j], a[i]]; saveState(); renderSettings();
+}
 function toggleNavTab(k) {
   const arr = state.settings.navTabs, i = arr.indexOf(k);
   if (i >= 0) { if (arr.length <= 1) return toast('Garde au moins 1 onglet !'); arr.splice(i, 1); }
@@ -1570,38 +1722,22 @@ async function testAIKey() {
 }
 async function copyTextSafe(str) {
   try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(str); return true; } } catch(e){}
-  const ta = document.createElement('textarea');
-  ta.value = str; ta.style.cssText = 'position:fixed;opacity:0;';
+  const ta = document.createElement('textarea'); ta.value = str; ta.style.cssText = 'position:fixed;opacity:0;';
   document.body.appendChild(ta); ta.focus(); ta.select();
   const ok = document.execCommand('copy'); document.body.removeChild(ta); return ok;
 }
-
 function exportBackup() {
-  const json = JSON.stringify(state);
-  window._bakJson = json;
-  openModal('Sauvegarder mes données', `
-    <p class="muted" style="margin-bottom:10px;">Copie ou partage ce texte dans tes Notes / Drive / Mail pour ne jamais rien perdre :</p>
-    <div class="grid-2" style="margin-bottom:10px;">
-      <button class="btn btn-accent" onclick="copyTextSafe(window._bakJson).then(ok=>toast(ok?'Sauvegarde copiée !':'Sélectionne le texte ci-dessous'))">📋 Copier tout</button>
-      <button class="btn btn-ghost" onclick="if(navigator.share){navigator.share({title:'Sauvegarde Bento',text:window._bakJson}).catch(()=>{});}else{toast('Utilise Copier tout');}">📤 Partager</button>
-    </div>
-    <textarea rows="5" readonly onfocus="this.select()">${esc(json)}</textarea>
-  `);
+  const json = JSON.stringify(state); window._bakJson = json;
+  openModal('Sauvegarder LifeOS', `<p class="muted" style="margin-bottom:10px;">Copie ou partage ce texte dans tes Notes / Drive / Mail :</p>
+    <div class="grid-2" style="margin-bottom:10px;"><button class="btn btn-accent" onclick="copyTextSafe(window._bakJson).then(ok=>toast(ok?'Sauvegarde copiée !':'Sélectionne le texte'))">📋 Copier tout</button><button class="btn btn-ghost" onclick="if(navigator.share){navigator.share({title:'Sauvegarde LifeOS',text:window._bakJson}).catch(()=>{});}else{toast('Utilise Copier tout');}">📤 Partager</button></div>
+    <textarea rows="5" readonly onfocus="this.select()">${esc(json)}</textarea>`);
 }
-
 function importBackup() {
-  openModal('Restaurer une sauvegarde', `
-    <div class="fg"><label>Colle ici le texte JSON de ta sauvegarde</label><textarea id="impTxt" rows="6" placeholder='{"settings":...}'></textarea></div>
-    <button class="btn btn-accent" style="width:100%;" onclick="restoreJsonStr(document.getElementById('impTxt').value)">Restaurer mes données</button>
-  `);
+  openModal('Restaurer une sauvegarde', `<div class="fg"><label>Colle ici le texte JSON de ta sauvegarde</label><textarea id="impTxt" rows="6" placeholder='{"settings":...}'></textarea></div><button class="btn btn-accent" style="width:100%;" onclick="restoreJsonStr(document.getElementById('impTxt').value)">Restaurer mes données</button>`);
 }
-
 function restoreJsonStr(str) {
-  try {
-    state = ensureDefaults(JSON.parse(str.trim()));
-    saveState(); applyTheme(); closeModal(); renderCurrent();
-    toast('Sauvegarde restaurée !');
-  } catch (err) { alert('Sauvegarde invalide.'); }
+  try { state = ensureDefaults(JSON.parse(str.trim())); saveState(); applyTheme(); closeModal(); renderCurrent(); toast('Sauvegarde restaurée !'); }
+  catch (err) { alert('Sauvegarde invalide.'); }
 }
 
 applyTheme();
