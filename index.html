@@ -1145,38 +1145,6 @@ function setDetUnit(m) {
   document.getElementById('det_qty').value = m==='qt' ? 1 : window._detUnit.unitGrams;
   refreshDetPreview();
 }
-function refreshDetPreview() {
-  const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx], g = state.meals.goals;
-  let grams = en.grams;
-  if (window._detUnit.canQt) { const v = parseFloat(document.getElementById('det_qty')?.value)||0; grams = window._detUnit.mode==='qt' ? v * window._detUnit.unitGrams : v; }
-  const m = calcEntryMacros({ ...en, grams }), pct = x => g[x]>0 ? Math.round((m[x]/g[x])*100)+'%' : '—';
-  document.getElementById('det_macros').innerHTML = `
-    <div style="font-weight:800;margin-bottom:6px;color:var(--pastel-mint);">Portion (${Math.round(grams)}g) — % objectif jour</div>
-    <div class="grid-2" style="gap:4px;">
-      <div>Kcal: <strong>${Math.round(m.kcal)}</strong> (${pct('kcal')})</div><div>Prot: <strong>${m.prot.toFixed(1)}g</strong> (${pct('prot')})</div>
-      <div>Gluc: <strong>${m.carb.toFixed(1)}g</strong> (${pct('carb')})</div><div>Lip: <strong>${m.fat.toFixed(1)}g</strong> (${pct('fat')})</div>
-      <div>Saturés: <strong>${m.sat.toFixed(1)}g</strong> (${pct('sat')})</div><div>Sucre: <strong>${m.sugar.toFixed(1)}g</strong> (${pct('sugar')})</div>
-      <div>Fibres: <strong>${m.fiber.toFixed(1)}g</strong></div><div>Sel: <strong>${m.salt.toFixed(2)}g</strong> (${pct('salt')})</div>
-    </div>`;
-}
-function saveDetEntry() {
-  const { dayIdx, slotId, idx } = window._detCtx, arr = state.meals.plan[String(dayIdx)][slotId], en = arr[idx];
-  if (window._detUnit.canQt) {
-    const v = parseFloat(document.getElementById('det_qty').value)||0; if (v<=0) return;
-    if (window._detUnit.mode==='qt') { en.grams = v * window._detUnit.unitGrams; en.qtyLabel = `${v} ${window._detUnit.unitName}`; }
-    else { en.grams = v; delete en.qtyLabel; }
-  }
-  const newSlot = document.getElementById('det_slot').value;
-  if (newSlot !== slotId) { arr.splice(idx,1); if(!state.meals.plan[String(dayIdx)][newSlot]) state.meals.plan[String(dayIdx)][newSlot]=[]; state.meals.plan[String(dayIdx)][newSlot].push(en); }
-  saveState(); closeModal(); renderMeals(); toast('Mis à jour !');
-}
-function pinDetFav() {
-  const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx];
-  const name = en.type==='food'?getFood(en.refId)?.name:en.type==='recipe'?getRecipe(en.refId)?.name:en.name;
-  if (!en.refId) return toast('Sauvegarde d\'abord ce plat en aliment !');
-  state.meals.favorites.push({ id:'fav_'+Date.now(), type:en.type, refId:en.refId, grams:en.grams, name, slot:slotId });
-  saveState(); toast('Épinglé en favori !');
-}
 
 function renderBankCards(q) {
   const ql = q.toLowerCase();
