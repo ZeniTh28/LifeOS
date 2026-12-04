@@ -660,15 +660,17 @@ function svgRing(val, target, color, label, unit='', minVal=0, maxVal=0) {
   let strokeCol = color, extra = '';
   const overMax = maxVal > 0 && val > maxVal;
   if (overMax) {
-    strokeCol = 'var(--danger)';
+    strokeCol = '#f87171'; // Rouge si plafond dépassé
   } else if (minVal > 0) {
-    strokeCol = val >= target ? 'var(--pastel-mint)' : val >= minVal ? color : 'var(--pastel-amber)';
+    strokeCol = val < minVal ? '#7dd3fc' : (val < target ? '#bef264' : '#4ade80'); // Bleu -> Vert-jaune -> Vert
     const ang = (Math.min(1, minVal / (target || 1)) * 2 * Math.PI) - Math.PI / 2;
     const x1 = 33 + (R-5)*Math.cos(ang), y1 = 33 + (R-5)*Math.sin(ang);
     const x2 = 33 + (R+5)*Math.cos(ang), y2 = 33 + (R+5)*Math.sin(ang);
     extra = `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/>`;
+  } else {
+    strokeCol = val >= target ? '#4ade80' : '#7dd3fc';
   }
-  const subTxt = overMax ? `<div style="font-size:0.58rem;color:var(--danger);font-weight:800;">+${Math.round(val-maxVal)}${unit} max</div>` : (minVal > 0 ? `<div style="font-size:0.58rem;color:${val>=minVal?'var(--pastel-mint)':'var(--muted)'};">Min ${minVal}${unit}</div>` : '');
+  const subTxt = overMax ? `<div style="font-size:0.58rem;color:#f87171;font-weight:800;">+${Math.round(val-maxVal)}${unit} max</div>` : (minVal > 0 ? `<div style="font-size:0.58rem;color:${val>=minVal?'#bef264':'var(--muted)'};">Min ${minVal}${unit}</div>` : '');
   return `<div class="ring-item"><svg width="66" height="66" viewBox="0 0 66 66">
     <circle cx="33" cy="33" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="6.5"/>
     <circle cx="33" cy="33" r="${R}" fill="none" stroke="${strokeCol}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 33 33)"/>
@@ -792,15 +794,15 @@ function renderMeals() {
   if (sub === 'planner') {
     const d = state.meals.selectedDay, m = calcDayMacros(d), g = state.meals.goals;
     const pbarMax = (l,v,warn,mx,u) => {
-      const over = v > mx, near = !over && warn > 0 && v >= warn, pct = Math.min(100, mx>0?(v/mx)*100:0), diff = (v-mx).toFixed(1);
-      const col = over ? 'var(--danger)' : near ? 'var(--pastel-amber)' : 'var(--pastel-mint)';
-      const rightTxt = over ? `+${diff}${u} dépassé` : (near ? `Attention (${v.toFixed(1)}/${mx}${u})` : `${v.toFixed(1)}/${mx}${u}`);
-      return `<div class="pbar-wrap"><div class="pbar-head"><span style="color:${over?'var(--danger)':'var(--text)'};">${l} (Max ${mx}${u})</span><span style="color:${col};">${rightTxt}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
+      const tol = mx * 1.15, pct = Math.min(100, tol>0?(v/tol)*100:0), diff = (v-mx).toFixed(1);
+      const col = v <= mx ? '#4ade80' : (v <= tol ? '#fde047' : '#f87171'); // Vert -> Jaune (+15%) -> Rouge
+      const rightTxt = v <= mx ? `${v.toFixed(1)}/${mx}${u} ✓` : `+${diff}${u} (${v<=tol?'+≤15%':'dépassé !'})`;
+      return `<div class="pbar-wrap"><div class="pbar-head"><span style="color:${v>tol?'#f87171':'var(--text)'};">${l} (Max ${mx}${u})</span><span style="color:${col};">${rightTxt}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
     };
     const pbarMin = (l,v,mn,tg,u) => {
-      const ok = v >= (tg||mn), minOk = v >= mn, pct = Math.min(100, (tg||mn)>0?(v/(tg||mn))*100:0);
-      const col = ok ? 'var(--pastel-mint)' : minOk ? 'var(--pastel-sky)' : 'var(--pastel-amber)';
-      return `<div class="pbar-wrap"><div class="pbar-head"><span>${l} (Min ${mn}${u})</span><span style="color:${col};">${v.toFixed(1)}/${tg||mn}${u} ${ok?'✓':''}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
+      const t = tg || mn, pct = Math.min(100, t>0?(v/t)*100:0);
+      const col = v < mn ? '#7dd3fc' : (v < t ? '#bef264' : '#4ade80'); // Bleu -> Vert-jaune -> Vert
+      return `<div class="pbar-wrap"><div class="pbar-head"><span>${l} (Min ${mn}${u})</span><span style="color:${col};">${v.toFixed(1)}/${t}${u} ${v>=t?'✓':''}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
     };
     const daysHtml = DAYS.map((n,i)=>`<div class="day-chip ${d===i?'active':''}" onclick="state.meals.selectedDay=${i};saveState();renderMeals()">${n}</div>`).join('');
     const unitMl = state.meals.waterUnitMl || 0;
