@@ -444,11 +444,13 @@ function ensureDefaults(s) {
   if (!Array.isArray(s.settings.coachHistory)) s.settings.coachHistory = [];
   if (!Array.isArray(s.settings.homeBlocks) || !s.settings.homeBlocks.length) s.settings.homeBlocks = [{id:'banner',lbl:'Ma journée (Anneaux & Rappels)',show:true},{id:'coach',lbl:'Coach IA (Bouffe & Muscu)',show:true},{id:'cards',lbl:'Cartes d\'applis',show:true}];
   s.meals = Object.assign({ activeSlots:['matin','midi','soir'], selectedDay:0, showMicros:true, waterMl:0, waterDate:'', waterGoalMl:2000, waterUnitMl:500, favorites:[], archives:[] }, s.meals || {});
-  const g = s.meals.goals = Object.assign({ kcal:2400, kcalMin:2100, kcalMax:0, prot:160, protMin:125, carb:270, carbMin:200, fat:75, fatMin:55, sugar:60, sugarWarn:40, fiberMin:25, fiber:35, salt:5, saltWarn:3.5 }, s.meals.goals || {});
+  const g = s.meals.goals = Object.assign({ kcal:2400, kcalMin:2100, kcalMax:0, prot:160, protMin:125, carb:270, carbMin:200, fat:75, fatMin:55, sat:25, sugar:60, sugarWarn:40, fiberMin:25, fiber:35, salt:5, saltWarn:3.5 }, s.meals.goals || {});
   if (g.fiberMin && !g.fiber) g.fiber = g.fiberMin + 10;
   if (!Array.isArray(s.meals.archives)) s.meals.archives = [];
   const defUnits = { f_oeuf:['œuf',60], f_banane:['banane',120], f_pomme:['pomme',150], f_whey:['scoop',30], f_yaourt:['pot',125], f_skyr:['pot',150] };
   (s.meals.foods||[]).forEach(f => { if (!f.unitGrams && defUnits[f.id]) { f.unitName = defUnits[f.id][0]; f.unitGrams = defUnits[f.id][1]; } });
+  const defSat = { f_riz_cru:0.2,f_riz_cuit:0.1,f_pates:0.3,f_poulet:0.5,f_steak5:2,f_saumon:2.8,f_thon:0.2,f_oeuf:2.8,f_avoine:1.2,f_pain:0.6,f_skyr:0.1,f_fb0:0.1,f_lait:0.9,f_whey:2.5,f_banane:0.1,f_pomme:0,f_brocoli:0.1,f_haricots:0,f_avocat:2.1,f_huile:14,f_beurre:51,f_creme15:9.8,f_moutarde:0.7,f_vinaigre:0,f_soja:0,f_miel:0,f_emmental:19,f_citron:0,f_yaourt:1.6 };
+  (s.meals.foods||[]).forEach(f => { if (f.sat === undefined) f.sat = defSat[f.id] ?? 0; });
   const todayStr = new Date().toISOString().slice(0,10);
   if (s.meals.waterDate !== todayStr) { s.meals.waterDate = todayStr; s.meals.waterMl = 0; }
   if (!Array.isArray(s.meals.favorites)) s.meals.favorites = [];
@@ -762,23 +764,23 @@ async function askCoachIA() {
 function getFood(id) { return state.meals.foods.find(f=>f.id===id); }
 function getRecipe(id) { return state.meals.recipes.find(r=>r.id===id); }
 function calcRecipeTotals(r) {
-  const tot = { grams:0, kcal:0, prot:0, carb:0, sugar:0, fat:0, fiber:0, salt:0 };
+  const tot = { grams:0, kcal:0, prot:0, carb:0, sugar:0, fat:0, sat:0, fiber:0, salt:0 };
   (r.items||[]).forEach(it => {
     const f = getFood(it.foodId); if (!f) return;
     const k = (it.grams||0)/100; tot.grams += it.grams||0;
-    ['kcal','prot','carb','sugar','fat','fiber','salt'].forEach(m => tot[m] += (f[m]||0)*k);
+    ['kcal','prot','carb','sugar','fat','sat','fiber','salt'].forEach(m => tot[m] += (f[m]||0)*k);
   });
   return tot;
 }
 function calcEntryMacros(entry) {
-  const res = { kcal:0, prot:0, carb:0, sugar:0, fat:0, fiber:0, salt:0 };
+  const res = { kcal:0, prot:0, carb:0, sugar:0, fat:0, sat:0, fiber:0, salt:0 };
   if (entry.type==='food') { const f = getFood(entry.refId); if (!f) return res; const k = (entry.grams||0)/100; Object.keys(res).forEach(m => res[m]=(f[m]||0)*k); }
   else if (entry.type==='recipe') { const r = getRecipe(entry.refId); if (!r) return res; const tot = calcRecipeTotals(r), ratio = tot.grams>0?(entry.grams||tot.grams)/tot.grams:0; Object.keys(res).forEach(m => res[m]=tot[m]*ratio); }
   else if (entry.type==='custom') { Object.keys(res).forEach(m => res[m]=entry.macros?.[m]||0); }
   return res;
 }
 function calcDayMacros(dayIdx, customPlan = null) {
-  const tot = { kcal:0, prot:0, carb:0, sugar:0, fat:0, fiber:0, salt:0 };
+  const tot = { kcal:0, prot:0, carb:0, sugar:0, fat:0, sat:0, fiber:0, salt:0 };
   const dp = (customPlan || state.meals.plan)[String(dayIdx)] || {};
   Object.keys(dp).forEach(sId => {
     if (!customPlan && !state.meals.activeSlots.includes(sId)) return;
@@ -793,15 +795,15 @@ function renderMeals() {
   const sub = subTabs.meals, el = document.getElementById('meals-body');
   if (sub === 'planner') {
     const d = state.meals.selectedDay, m = calcDayMacros(d), g = state.meals.goals;
-    const pbarMax = (l,v,warn,mx,u) => {
+    const pbarMax = (l,v,mx,u) => {
       const tol = mx * 1.15, pct = Math.min(100, tol>0?(v/tol)*100:0), diff = (v-mx).toFixed(1);
-      const col = v <= mx ? '#4ade80' : (v <= tol ? '#fde047' : '#f87171'); // Vert -> Jaune (+15%) -> Rouge
+      const col = v <= mx ? '#4ade80' : (v <= tol ? '#fde047' : '#f87171');
       const rightTxt = v <= mx ? `${v.toFixed(1)}/${mx}${u} ✓` : `+${diff}${u} (${v<=tol?'+≤15%':'dépassé !'})`;
       return `<div class="pbar-wrap"><div class="pbar-head"><span style="color:${v>tol?'#f87171':'var(--text)'};">${l} (Max ${mx}${u})</span><span style="color:${col};">${rightTxt}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
     };
     const pbarMin = (l,v,mn,tg,u) => {
       const t = tg || mn, pct = Math.min(100, t>0?(v/t)*100:0);
-      const col = v < mn ? '#7dd3fc' : (v < t ? '#bef264' : '#4ade80'); // Bleu -> Vert-jaune -> Vert
+      const col = v < mn ? '#7dd3fc' : (v < t ? '#bef264' : '#4ade80');
       return `<div class="pbar-wrap"><div class="pbar-head"><span>${l} (Min ${mn}${u})</span><span style="color:${col};">${v.toFixed(1)}/${t}${u} ${v>=t?'✓':''}</span></div><div class="pbar"><div class="pbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
     };
     const daysHtml = DAYS.map((n,i)=>`<div class="day-chip ${d===i?'active':''}" onclick="state.meals.selectedDay=${i};saveState();renderMeals()">${n}</div>`).join('');
@@ -828,12 +830,12 @@ function renderMeals() {
 
     el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"><button class="btn btn-ghost btn-sm" onclick="openCopyDayModal(${d})">${e('📋')}Copier ${DAYS[d]}</button><button class="btn btn-ghost btn-sm" style="border-color:var(--pastel-lav);color:var(--pastel-lav);" onclick="openAISuggestMealModal(${d})">${e('✨')}Je mange quoi ?</button></div>
       <div class="days-strip">${daysHtml}</div>
-      <div class="card"><div class="ring-grid">${svgRing(m.kcal,g.kcal,'var(--pastel-mint)','Kcal','',g.kcalMin||0,g.kcalMax||0)}${svgRing(m.prot,g.prot,'var(--pastel-sky)','Prot','g',g.protMin||0)}${svgRing(m.carb,g.carb,'var(--pastel-amber)','Gluc','g',g.carbMin||0)}${svgRing(m.fat,g.fat,'var(--pastel-peach)','Lip','g',g.fatMin||0)}</div>
-      ${state.meals.showMicros?`<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">${pbarMax(e('🍬')+'Sucre',m.sugar,g.sugarWarn||40,g.sugar,'g')}${pbarMin(e('🥦')+'Fibres',m.fiber,g.fiberMin||25,g.fiber||35,'g')}${pbarMax(e('🧂')+'Sel',m.salt,g.saltWarn||3.5,g.salt,'g')}</div>`:''}</div>
+      <div class="card"><div class="ring-grid">${svgRing(m.kcal,g.kcal,'#7dd3fc','Kcal','',g.kcalMin||0,g.kcalMax||0)}${svgRing(m.prot,g.prot,'#7dd3fc','Prot','g',g.protMin||0)}${svgRing(m.carb,g.carb,'#7dd3fc','Gluc','g',g.carbMin||0)}${svgRing(m.fat,g.fat,'#7dd3fc','Lip','g',g.fatMin||0)}</div>
+      ${state.meals.showMicros?`<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">${pbarMax(e('🧈')+'Saturés',m.sat,g.sat||25,'g')}${pbarMax(e('🍬')+'Sucre',m.sugar,g.sugar,'g')}${pbarMin(e('🥦')+'Fibres',m.fiber,g.fiberMin||25,g.fiber||35,'g')}${pbarMax(e('🧂')+'Sel',m.salt,g.salt,'g')}</div>`:''}</div>
       ${waterHtml}${favsHtml}${slotsHtml}`;
   }
   else if (sub === 'week') {
-    const dm = DAYS.map((_,i)=>calcDayMacros(i)), tot = {kcal:0,prot:0,carb:0,sugar:0,fat:0,fiber:0,salt:0};
+    const dm = DAYS.map((_,i)=>calcDayMacros(i)), tot = {kcal:0,prot:0,carb:0,sugar:0,fat:0,sat:0,fiber:0,salt:0};
     dm.forEach(x=>Object.keys(tot).forEach(k=>tot[k]+=x[k]));
     const act = dm.filter(x=>x.kcal>0).length||1, arch = state.meals.archives || [];
     el.innerHTML = `
@@ -844,7 +846,7 @@ function renderMeals() {
       </div>
       <div class="card"><div class="section-lbl" style="margin-top:0;">Calories semaine (cible ${state.meals.goals.kcal})</div>${svgBarChart(DAYS,dm.map(d=>Math.round(d.kcal)),DAYS.map(()=>state.meals.goals.kcal),'var(--pastel-mint)','rgba(255,255,255,0.16)')}</div>
       <div class="kpi-2"><div class="kpi"><div class="lbl">Moy / jour actif</div><div class="val">${Math.round(tot.kcal/act)} kcal</div><div class="sub">${act} jour(s)</div></div><div class="kpi"><div class="lbl">Total semaine</div><div class="val">${Math.round(tot.kcal)} kcal</div><div class="sub">Prot moy: ${Math.round(tot.prot/act)}g/j</div></div></div>
-      <div class="card">${[['Protéines',tot.prot,'g'],['Glucides',tot.carb,'g'],['dont Sucres',tot.sugar,'g'],['Lipides',tot.fat,'g'],['Fibres',tot.fiber,'g'],['Sel',tot.salt,'g']].map(([l,v,u])=>`<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.84rem;"><span>${l}</span><span><strong>${v.toFixed(1)} ${u}</strong> <span class="muted">(${(v/act).toFixed(1)} ${u}/j)</span></span></div>`).join('')}</div>
+      <div class="card">${[['Protéines',tot.prot,'g'],['Glucides',tot.carb,'g'],['dont Sucres',tot.sugar,'g'],['Lipides',tot.fat,'g'],['dont Saturés',tot.sat,'g'],['Fibres',tot.fiber,'g'],['Sel',tot.salt,'g']].map(([l,v,u])=>`<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.84rem;"><span>${l}</span><span><strong>${v.toFixed(1)} ${u}</strong> <span class="muted">(${(v/act).toFixed(1)} ${u}/j)</span></span></div>`).join('')}</div>
       <div class="card"><div class="section-lbl" style="margin-top:0;">Semaines archivées (${arch.length})</div>
         ${arch.length ? arch.map(a=>`<div class="card-row" style="padding:7px 0;border-top:1px solid var(--border);font-size:0.8rem;cursor:pointer;" onclick="viewArchivedWeek('${a.id}')"><div><strong>${esc(a.label)}</strong><div class="muted" style="font-size:0.72rem;">Moy: ${a.avg.kcal} kcal • P:${a.avg.prot}g G:${a.avg.carb}g L:${a.avg.fat}g</div></div><span class="pill">${a.aiReview?'Avis IA':'Ouvrir ›'}</span></div>`).join('') : '<div class="muted">Archive ta semaine pour garder ton historique et comparer tes progrès.</div>'}
       </div>`;
@@ -872,17 +874,18 @@ function renderMeals() {
     const units = [[0,'Désactivé'],[250,'Verre 250 mL'],[330,'Canette 33 cL'],[500,'Gourde 0,5 L'],[800,'Gourde 0,8 L'],[1000,'Gourde 1 L'],[1500,'Bouteille 1,5 L']];
     el.innerHTML = `
       <div class="card"><div class="section-lbl" style="margin-top:0;">Objectifs & Limites</div>
-        <div class="macro-cfg" style="color:var(--muted);font-weight:800;"><span>Nutriment</span><span style="text-align:center;">Min / Attn</span><span style="text-align:center;">Cible / Max</span></div>
+        <div class="macro-cfg" style="color:var(--muted);font-weight:800;"><span>Nutriment</span><span style="text-align:center;">Min</span><span style="text-align:center;">Cible / Max</span></div>
         <div class="macro-cfg"><strong>Calories</strong><input id="ms_kcalMin" type="number" value="${g.kcalMin||0}"><input id="ms_kcal" type="number" value="${g.kcal}"></div>
         <div class="macro-cfg"><span class="muted" style="font-size:0.72rem;">Plafond Kcal max (0=off)</span><span></span><input id="ms_kcalMax" type="number" value="${g.kcalMax||0}"></div>
         <div class="macro-cfg"><strong>Protéines (g)</strong><input id="ms_protMin" type="number" value="${g.protMin||0}"><input id="ms_prot" type="number" value="${g.prot}"></div>
         <div class="macro-cfg"><strong>Glucides (g)</strong><input id="ms_carbMin" type="number" value="${g.carbMin||0}"><input id="ms_carb" type="number" value="${g.carb}"></div>
         <div class="macro-cfg"><strong>Lipides (g)</strong><input id="ms_fatMin" type="number" value="${g.fatMin||0}"><input id="ms_fat" type="number" value="${g.fat}"></div>
         <div class="macro-cfg"><strong>Fibres (g)</strong><input id="ms_fiberMin" type="number" value="${g.fiberMin||25}"><input id="ms_fiber" type="number" value="${g.fiber||35}"></div>
-        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Sucres MAX (g)</strong><input id="ms_sugarWarn" type="number" value="${g.sugarWarn||40}"><input id="ms_sugar" type="number" value="${g.sugar}"></div>
-        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Sel MAX (g)</strong><input id="ms_saltWarn" type="number" step="0.5" value="${g.saltWarn||3.5}"><input id="ms_salt" type="number" step="0.5" value="${g.salt}"></div>
-        <div class="card-row" style="margin:10px 0;"><span>Afficher Sucre / Fibres / Sel</span><button class="btn ${state.meals.showMicros?'btn-accent':'btn-ghost'} btn-sm" onclick="state.meals.showMicros=!state.meals.showMicros;saveState();renderMeals();">${state.meals.showMicros?'Oui':'Non'}</button></div>
-        <button class="btn btn-accent" style="width:100%;" onclick="['kcal','kcalMin','kcalMax','prot','protMin','carb','carbMin','fat','fatMin','fiberMin','fiber','sugarWarn','sugar','saltWarn','salt'].forEach(k=>state.meals.goals[k]=parseFloat(document.getElementById('ms_'+k).value)||0);saveState();toast('Objectifs sauvés !');">Sauvegarder objectifs</button>
+        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Saturés MAX (g)</strong><span class="muted" style="text-align:center;font-size:0.68rem;">+15% jaune</span><input id="ms_sat" type="number" value="${g.sat||25}"></div>
+        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Sucres MAX (g)</strong><span class="muted" style="text-align:center;font-size:0.68rem;">+15% jaune</span><input id="ms_sugar" type="number" value="${g.sugar}"></div>
+        <div class="macro-cfg"><strong style="color:var(--pastel-rose);">Sel MAX (g)</strong><span class="muted" style="text-align:center;font-size:0.68rem;">+15% jaune</span><input id="ms_salt" type="number" step="0.5" value="${g.salt}"></div>
+        <div class="card-row" style="margin:10px 0;"><span>Afficher Saturés / Sucre / Fibres / Sel</span><button class="btn ${state.meals.showMicros?'btn-accent':'btn-ghost'} btn-sm" onclick="state.meals.showMicros=!state.meals.showMicros;saveState();renderMeals();">${state.meals.showMicros?'Oui':'Non'}</button></div>
+        <button class="btn btn-accent" style="width:100%;" onclick="['kcal','kcalMin','kcalMax','prot','protMin','carb','carbMin','fat','fatMin','sat','fiberMin','fiber','sugar','salt'].forEach(k=>state.meals.goals[k]=parseFloat(document.getElementById('ms_'+k).value)||0);saveState();toast('Objectifs sauvés !');">Sauvegarder objectifs</button>
       </div>
       <div class="card"><div class="section-lbl" style="margin-top:0;">Créneaux actifs</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">${ALL_SLOTS.map(s=>{const on=state.meals.activeSlots.includes(s.id);return `<div class="check-pill ${on?'done':''}" onclick="toggleMealSlot('${s.id}')">${on?'✓':'○'} ${s.label}</div>`;}).join('')}</div>
@@ -899,26 +902,25 @@ function renderMeals() {
 function buildWeekReportText(customPlan = null, label = 'Semaine en cours') {
   const planObj = customPlan || state.meals.plan, g = state.meals.goals;
   const dm = DAYS.map((_,i)=>calcDayMacros(i, planObj)), act = dm.filter(x=>x.kcal>0).length||1;
-  const tot = {kcal:0,prot:0,carb:0,sugar:0,fat:0,fiber:0,salt:0}; dm.forEach(x=>Object.keys(tot).forEach(k=>tot[k]+=x[k]));
-  const lines = [`=== BILAN ${label.toUpperCase()} (${act}j remplis) ===`, `Objectifs: ${g.kcal}kcal | P:${g.protMin}-${g.prot}g | G:${g.carb}g | L:${g.fat}g | Sucre<${g.sugar}g | Fib>${g.fiberMin}g | Sel<${g.salt}g`, `Moy/jour: ${Math.round(tot.kcal/act)}kcal | P:${(tot.prot/act).toFixed(0)}g | G:${(tot.carb/act).toFixed(0)}g | L:${(tot.fat/act).toFixed(0)}g | Sucre:${(tot.sugar/act).toFixed(0)}g | Fib:${(tot.fiber/act).toFixed(0)}g | Sel:${(tot.salt/act).toFixed(1)}g`];
+  const tot = {kcal:0,prot:0,carb:0,sugar:0,fat:0,sat:0,fiber:0,salt:0}; dm.forEach(x=>Object.keys(tot).forEach(k=>tot[k]+=x[k]));
+  const lines = [`=== BILAN ${label.toUpperCase()} (${act}j remplis) ===`, `Objectifs: ${g.kcal}kcal | P:${g.protMin}-${g.prot}g | G:${g.carb}g | L:${g.fat}g | Sat<${g.sat||25}g | Sucre<${g.sugar}g | Fib>${g.fiberMin}g | Sel<${g.salt}g`, `Moy/jour: ${Math.round(tot.kcal/act)}kcal | P:${(tot.prot/act).toFixed(0)}g | G:${(tot.carb/act).toFixed(0)}g | L:${(tot.fat/act).toFixed(0)}g | Sat:${(tot.sat/act).toFixed(0)}g | Sucre:${(tot.sugar/act).toFixed(0)}g | Fib:${(tot.fiber/act).toFixed(0)}g | Sel:${(tot.salt/act).toFixed(1)}g`];
   DAYS.forEach((dN,i) => {
     const m = dm[i]; if (!m.kcal) return;
     const foods = []; Object.values(planObj[String(i)]||{}).forEach(arr=>(arr||[]).forEach(en=>{ const n = en.type==='food'?getFood(en.refId)?.name:en.type==='recipe'?getRecipe(en.refId)?.name:en.name; if(n) foods.push(`${n}(${Math.round(en.grams)}g)`); }));
-    lines.push(`${dN}: ${Math.round(m.kcal)}kcal P${Math.round(m.prot)}/G${Math.round(m.carb)}/L${Math.round(m.fat)} | ${foods.join(', ')}`);
+    lines.push(`${dN}: ${Math.round(m.kcal)}kcal P${Math.round(m.prot)}/G${Math.round(m.carb)}/L${Math.round(m.fat)}/Sat${Math.round(m.sat)} | ${foods.join(', ')}`);
   });
   return lines.join('\n');
 }
 function copyWeekReport(archId) {
   const ar = archId ? state.meals.archives.find(x=>x.id===archId) : null;
-  const txt = buildWeekReportText(ar?ar.plan:null, ar?ar.label:'Semaine en cours');
-  copyTextSafe(txt).then(ok => toast(ok ? 'Bilan semaine copié pour Gemini !' : 'Copie impossible'));
+  copyTextSafe(buildWeekReportText(ar?ar.plan:null, ar?ar.label:'Semaine en cours')).then(ok => toast(ok ? 'Bilan semaine copié pour Gemini !' : 'Copie impossible'));
 }
 async function askWeekAIReview(archId) {
   const ar = archId ? state.meals.archives.find(x=>x.id===archId) : null;
   const txt = buildWeekReportText(ar?ar.plan:null, ar?ar.label:'Semaine en cours');
   openModal(e('✨')+'Avis IA Semaine', `<div id="wkAiOut" class="muted">Analyse légère en cours...</div>`);
   try {
-    const ans = await callOnlineAI(`Voici mon bilan alimentaire compact:\n${txt}\nDonne 3 points précis (points forts, manques ou excès, et 1 ajustement concret) en français, style concis.`, null, false);
+    const ans = await callOnlineAI(`Voici mon bilan alimentaire compact:\n${txt}\nDonne 3 points précis (points forts, manques ou excès dont saturés/sucre/sel/fibres, et 1 ajustement concret) en français, style concis.`, null, false);
     if (ar) { ar.aiReview = ans.trim(); saveState(); }
     document.getElementById('wkAiOut').innerHTML = `<div style="white-space:pre-line;font-size:0.84rem;line-height:1.5;">${esc(ans.trim())}</div>`;
   } catch (err) { document.getElementById('wkAiOut').innerHTML = `<span style="color:var(--danger);">${esc(err.message)}</span>`; }
@@ -976,8 +978,7 @@ function openMealEntryDetailModal(dayIdx, slotId, idx) {
     <div class="grid-2">
       ${(isFood||isRec)?`<button class="btn btn-ghost btn-sm" onclick="closeModal();${isFood?`openFoodModal({},'${en.refId}')`:`openRecipeModal('${en.refId}')`}">✏️ Éditer source</button>`:'<div></div>'}
       <button class="btn btn-ghost btn-sm" onclick="pinDetFav()">⭐ Favori 1-tap</button>
-    </div>
-  `);
+    </div>`);
   refreshDetPreview();
 }
 function setDetUnit(m) {
@@ -990,18 +991,15 @@ function setDetUnit(m) {
 function refreshDetPreview() {
   const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx], g = state.meals.goals;
   let grams = en.grams;
-  if (window._detUnit.canQt) {
-    const v = parseFloat(document.getElementById('det_qty')?.value)||0;
-    grams = window._detUnit.mode==='qt' ? v * window._detUnit.unitGrams : v;
-  }
+  if (window._detUnit.canQt) { const v = parseFloat(document.getElementById('det_qty')?.value)||0; grams = window._detUnit.mode==='qt' ? v * window._detUnit.unitGrams : v; }
   const m = calcEntryMacros({ ...en, grams }), pct = x => g[x]>0 ? Math.round((m[x]/g[x])*100)+'%' : '—';
   document.getElementById('det_macros').innerHTML = `
     <div style="font-weight:800;margin-bottom:6px;color:var(--pastel-mint);">Portion (${Math.round(grams)}g) — % objectif jour</div>
     <div class="grid-2" style="gap:4px;">
       <div>Kcal: <strong>${Math.round(m.kcal)}</strong> (${pct('kcal')})</div><div>Prot: <strong>${m.prot.toFixed(1)}g</strong> (${pct('prot')})</div>
       <div>Gluc: <strong>${m.carb.toFixed(1)}g</strong> (${pct('carb')})</div><div>Lip: <strong>${m.fat.toFixed(1)}g</strong> (${pct('fat')})</div>
-      <div>Sucre: <strong>${m.sugar.toFixed(1)}g</strong> (${pct('sugar')})</div><div>Fibres: <strong>${m.fiber.toFixed(1)}g</strong></div>
-      <div>Sel: <strong>${m.salt.toFixed(2)}g</strong> (${pct('salt')})</div>
+      <div>Saturés: <strong>${m.sat.toFixed(1)}g</strong> (${pct('sat')})</div><div>Sucre: <strong>${m.sugar.toFixed(1)}g</strong> (${pct('sugar')})</div>
+      <div>Fibres: <strong>${m.fiber.toFixed(1)}g</strong></div><div>Sel: <strong>${m.salt.toFixed(2)}g</strong> (${pct('salt')})</div>
     </div>`;
 }
 function saveDetEntry() {
@@ -1033,7 +1031,7 @@ function renderBankCards(q) {
     }).join('');
   }
   if (bankFilter==='ALL' || bankFilter==='FOODS') {
-    html += state.meals.foods.filter(f=>f.name.toLowerCase().includes(ql)).map(f => `<div class="card" style="padding:11px 13px;"><div class="card-row"><div><strong>${esc(f.name)}</strong> <span class="muted">(100g)</span><div class="muted" style="font-size:0.74rem;">${Math.round(f.kcal)} kcal • P:${f.prot}g G:${f.carb}g L:${f.fat}g</div></div><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="openFoodModal({},'${f.id}')">✏️</button><button class="btn btn-ghost btn-sm" onclick="pinFavorite('food','${f.id}',100,'${esc(f.name)}')">⭐</button><button class="btn btn-danger btn-sm" onclick="state.meals.foods=state.meals.foods.filter(x=>x.id!=='${f.id}');saveState();renderMeals();">✕</button></div></div></div>`).join('');
+    html += state.meals.foods.filter(f=>f.name.toLowerCase().includes(ql)).map(f => `<div class="card" style="padding:11px 13px;"><div class="card-row"><div><strong>${esc(f.name)}</strong> <span class="muted">(100g)</span><div class="muted" style="font-size:0.74rem;">${Math.round(f.kcal)} kcal • P:${f.prot}g G:${f.carb}g L:${f.fat}g (Sat:${f.sat||0}g)</div></div><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" onclick="openFoodModal({},'${f.id}')">✏️</button><button class="btn btn-ghost btn-sm" onclick="pinFavorite('food','${f.id}',100,'${esc(f.name)}')">⭐</button><button class="btn btn-danger btn-sm" onclick="state.meals.foods=state.meals.foods.filter(x=>x.id!=='${f.id}');saveState();renderMeals();">✕</button></div></div></div>`).join('');
   }
   return html || '<div class="card muted">Aucun élément.</div>';
 }
@@ -1060,7 +1058,7 @@ async function openAISuggestMealModal(dayIdx) {
   const m = calcDayMacros(dayIdx), g = state.meals.goals, remK = Math.max(0,Math.round(g.kcal-m.kcal)), remP = Math.max(0,Math.round(g.prot-m.prot));
   openModal(e('✨')+'Idées repas IA', `<div class="muted" style="margin-bottom:10px;">Reste : <strong>${remK} kcal</strong> • <strong>${remP}g prot</strong></div><div id="aiSugOut"><div class="muted">Recherche d'idées...</div></div>`);
   try {
-    const raw = await callOnlineAI(`Reste ${remK} kcal et ${remP}g prot. Aliments: ${state.meals.foods.slice(0,18).map(f=>f.name).join(', ')}. Propose 2 idées réalistes en français. JSON strict: {"ideas":[{"name":"...","desc":"...","grams":300,"kcal":500,"prot":35,"carb":50,"sugar":5,"fat":15,"fiber":5,"salt":1}]}`);
+    const raw = await callOnlineAI(`Reste ${remK} kcal et ${remP}g prot. Aliments: ${state.meals.foods.slice(0,18).map(f=>f.name).join(', ')}. Propose 2 idées réalistes en français. JSON strict: {"ideas":[{"name":"...","desc":"...","grams":300,"kcal":500,"prot":35,"carb":50,"sugar":5,"fat":15,"sat":4,"fiber":5,"salt":1}]}`);
     const d = JSON.parse(raw.replace(/```json|```/g,'').trim()); window._aiSug = d.ideas || [];
     document.getElementById('aiSugOut').innerHTML = window._aiSug.map((it,i)=>`<div class="card" style="background:var(--bg);"><div style="font-weight:800;">${esc(it.name)}</div><div class="muted" style="font-size:0.76rem;margin:4px 0;">${esc(it.desc)}</div><div style="color:var(--pastel-mint);font-size:0.78rem;font-weight:700;margin-bottom:8px;">${Math.round(it.kcal)} kcal • P:${Math.round(it.prot)}g G:${Math.round(it.carb)}g L:${Math.round(it.fat)}g</div><button class="btn btn-accent btn-sm" style="width:100%;" onclick="const x=window._aiSug[${i}];pushMealEntry(${dayIdx},state.meals.activeSlots[state.meals.activeSlots.length-1]||'soir',{type:'custom',name:x.name,grams:x.grams||250,macros:x});">+ Ajouter</button></div>`).join('');
   } catch (err) { document.getElementById('aiSugOut').innerHTML = `<div class="card" style="color:var(--danger);">${esc(err.message)}</div>`; }
@@ -1145,14 +1143,14 @@ function openFoodModal(prefill={}, editId=null) {
   const f = editId ? getFood(editId) : prefill;
   window._editFoodId = editId || null;
   openModal(editId?'Modifier aliment':'Nouvel aliment (100g)', `<div class="fg"><label>Nom</label><input id="nf_name" value="${esc(f.name||'')}"></div>
-    <div class="grid-2"><div class="fg"><label>Kcal / 100g</label><input id="nf_kcal" type="number" step="0.1" value="${f.kcal??''}"></div><div class="fg"><label>Prot (g)</label><input id="nf_prot" type="number" step="0.1" value="${f.prot??''}"></div><div class="fg"><label>Gluc (g)</label><input id="nf_carb" type="number" step="0.1" value="${f.carb??''}"></div><div class="fg"><label>Sucres (g)</label><input id="nf_sugar" type="number" step="0.1" value="${f.sugar??0}"></div><div class="fg"><label>Lip (g)</label><input id="nf_fat" type="number" step="0.1" value="${f.fat??''}"></div><div class="fg"><label>Fibres (g)</label><input id="nf_fiber" type="number" step="0.1" value="${f.fiber??0}"></div><div class="fg"><label>Sel (g)</label><input id="nf_salt" type="number" step="0.01" value="${f.salt??0}"></div></div>
+    <div class="grid-2"><div class="fg"><label>Kcal / 100g</label><input id="nf_kcal" type="number" step="0.1" value="${f.kcal??''}"></div><div class="fg"><label>Prot (g)</label><input id="nf_prot" type="number" step="0.1" value="${f.prot??''}"></div><div class="fg"><label>Gluc (g)</label><input id="nf_carb" type="number" step="0.1" value="${f.carb??''}"></div><div class="fg"><label>dont Sucres (g)</label><input id="nf_sugar" type="number" step="0.1" value="${f.sugar??0}"></div><div class="fg"><label>Lip (g)</label><input id="nf_fat" type="number" step="0.1" value="${f.fat??''}"></div><div class="fg"><label>dont Saturés (g)</label><input id="nf_sat" type="number" step="0.1" value="${f.sat??0}"></div><div class="fg"><label>Fibres (g)</label><input id="nf_fiber" type="number" step="0.1" value="${f.fiber??0}"></div><div class="fg"><label>Sel (g)</label><input id="nf_salt" type="number" step="0.01" value="${f.salt??0}"></div></div>
     <div class="grid-2"><div class="fg"><label>Nom unité (opt)</label><input id="nf_un" value="${esc(f.unitName||'')}" placeholder="yaourt, pot..."></div><div class="fg"><label>Poids d'1 unité (g)</label><input id="nf_ug" type="number" value="${f.unitGrams||''}" placeholder="Ex: 115"></div></div>
     <button class="btn btn-accent" style="width:100%;" onclick="saveFoodFromModal()">Enregistrer</button>`);
 }
 function saveFoodFromModal() {
   const n = document.getElementById('nf_name').value.trim(), k = parseFloat(document.getElementById('nf_kcal').value);
   if (!n || isNaN(k)) return alert('Nom et kcal requis.');
-  const obj = { name:n, kcal:k, prot:+document.getElementById('nf_prot').value||0, carb:+document.getElementById('nf_carb').value||0, sugar:+document.getElementById('nf_sugar').value||0, fat:+document.getElementById('nf_fat').value||0, fiber:+document.getElementById('nf_fiber').value||0, salt:+document.getElementById('nf_salt').value||0, unitName:document.getElementById('nf_un').value.trim()||null, unitGrams:parseFloat(document.getElementById('nf_ug').value)||null };
+  const obj = { name:n, kcal:k, prot:+document.getElementById('nf_prot').value||0, carb:+document.getElementById('nf_carb').value||0, sugar:+document.getElementById('nf_sugar').value||0, fat:+document.getElementById('nf_fat').value||0, sat:+document.getElementById('nf_sat').value||0, fiber:+document.getElementById('nf_fiber').value||0, salt:+document.getElementById('nf_salt').value||0, unitName:document.getElementById('nf_un').value.trim()||null, unitGrams:parseFloat(document.getElementById('nf_ug').value)||null };
   if (window._editFoodId) Object.assign(getFood(window._editFoodId), obj);
   else state.meals.foods.unshift({ id:'f_'+Date.now(), ...obj });
   saveState(); closeModal(); renderMeals(); toast(window._editFoodId?'Aliment modifié !':'Aliment ajouté !');
@@ -1165,18 +1163,18 @@ async function analyzeMealWithAI() {
   const desc = document.getElementById('aiMealDesc').value.trim(), hasImg = !!window._aiPhotoB64;
   if (!desc && !hasImg) return alert('Décris ton plat ou ajoute une photo.');
   const out = document.getElementById('aiMealOut'); out.innerHTML = '<div class="muted">Analyse IA...</div>';
-  const prompt = `${hasImg?'Identifie aliments et portions sur cette photo'+(desc?' ('+desc+')':''):'Analyse nutritionnelle exacte de: "'+desc+'"'}. JSON strict: {"name":"...","grams":250,"kcal":500,"prot":30,"carb":50,"sugar":4,"fat":15,"fiber":4,"salt":1}`;
+  const prompt = `${hasImg?'Identifie aliments et portions sur cette photo'+(desc?' ('+desc+')':''):'Analyse nutritionnelle exacte de: "'+desc+'"'}. JSON strict: {"name":"...","grams":250,"kcal":500,"prot":30,"carb":50,"sugar":4,"fat":15,"sat":4,"fiber":4,"salt":1}`;
   try {
     const raw = await callOnlineAI(prompt, window._aiPhotoB64, true), d = JSON.parse(raw.replace(/```json|```/g,'').trim());
     const totG=Number(d.grams)||100, pInp=parseFloat(document.getElementById('aiMealPortion').value), finalG=(!isNaN(pInp)&&pInp>0)?pInp:totG, ratio=finalG/totG;
-    window._aiMealRes = { name:d.name||(desc?desc.slice(0,28):'Repas photo'), grams:Math.round(finalG), macros:{ kcal:(d.kcal||0)*ratio, prot:(d.prot||0)*ratio, carb:(d.carb||0)*ratio, sugar:(d.sugar||0)*ratio, fat:(d.fat||0)*ratio, fiber:(d.fiber||0)*ratio, salt:(d.salt||0)*ratio } };
+    window._aiMealRes = { name:d.name||(desc?desc.slice(0,28):'Repas photo'), grams:Math.round(finalG), macros:{ kcal:(d.kcal||0)*ratio, prot:(d.prot||0)*ratio, carb:(d.carb||0)*ratio, sugar:(d.sugar||0)*ratio, fat:(d.fat||0)*ratio, sat:(d.sat||0)*ratio, fiber:(d.fiber||0)*ratio, salt:(d.salt||0)*ratio } };
     const m = window._aiMealRes.macros;
-    out.innerHTML = `<div class="card" style="background:var(--bg);font-size:0.82rem;"><div><strong>${esc(window._aiMealRes.name)}</strong> (${window._aiMealRes.grams}g)</div><div style="color:var(--pastel-mint);font-weight:800;margin:6px 0;">${Math.round(m.kcal)} kcal • P:${m.prot.toFixed(1)}g G:${m.carb.toFixed(1)}g L:${m.fat.toFixed(1)}g</div><div class="grid-2"><button class="btn btn-ghost btn-sm" onclick="saveAIMealToBank()">Sauver (100g)</button><button class="btn btn-accent btn-sm" onclick="pushMealEntry(mealCtx.dayIdx,mealCtx.slotId,{type:'custom',...window._aiMealRes})">+ Ajouter</button></div></div>`;
+    out.innerHTML = `<div class="card" style="background:var(--bg);font-size:0.82rem;"><div><strong>${esc(window._aiMealRes.name)}</strong> (${window._aiMealRes.grams}g)</div><div style="color:var(--pastel-mint);font-weight:800;margin:6px 0;">${Math.round(m.kcal)} kcal • P:${m.prot.toFixed(1)}g G:${m.carb.toFixed(1)}g L:${m.fat.toFixed(1)}g (Sat:${m.sat.toFixed(1)}g)</div><div class="grid-2"><button class="btn btn-ghost btn-sm" onclick="saveAIMealToBank()">Sauver (100g)</button><button class="btn btn-accent btn-sm" onclick="pushMealEntry(mealCtx.dayIdx,mealCtx.slotId,{type:'custom',...window._aiMealRes})">+ Ajouter</button></div></div>`;
   } catch (err) { out.innerHTML = `<div class="card" style="color:var(--danger);font-size:0.78rem;">${esc(err.message)}</div>`; }
 }
 function saveAIMealToBank() {
   const r = window._aiMealRes; if (!r||!r.grams) return;
-  const k=100/r.grams, food={ id:'f_'+Date.now(), name:r.name, kcal:Math.round(r.macros.kcal*k), prot:+(r.macros.prot*k).toFixed(1), carb:+(r.macros.carb*k).toFixed(1), sugar:+(r.macros.sugar*k).toFixed(1), fat:+(r.macros.fat*k).toFixed(1), fiber:+(r.macros.fiber*k).toFixed(1), salt:+(r.macros.salt*k).toFixed(2) };
+  const k=100/r.grams, food={ id:'f_'+Date.now(), name:r.name, kcal:Math.round(r.macros.kcal*k), prot:+(r.macros.prot*k).toFixed(1), carb:+(r.macros.carb*k).toFixed(1), sugar:+(r.macros.sugar*k).toFixed(1), fat:+(r.macros.fat*k).toFixed(1), sat:+(r.macros.sat*k).toFixed(1), fiber:+(r.macros.fiber*k).toFixed(1), salt:+(r.macros.salt*k).toFixed(2) };
   state.meals.foods.unshift(food); pushMealEntry(mealCtx.dayIdx, mealCtx.slotId, { type:'food', refId:food.id, grams:r.grams });
 }
 function openScanFoodModal() { openModal('Scanner / OpenFoodFacts', `<div id="scannerBox"><video id="scannerVideo" playsinline autoplay muted></video></div><button class="btn btn-accent" style="width:100%;margin-bottom:10px;" onclick="startBarcodeScanner(false)">Activer caméra</button><div class="fg"><label>Code-barres ou nom</label><div style="display:flex;gap:6px;"><input id="offQuery" placeholder="3017620422003 ou Skyr"><button class="btn btn-ghost" onclick="searchOpenFoodFacts(false)">Chercher</button></div></div><div id="offResults" style="max-height:240px;overflow-y:auto;"></div>`); }
@@ -1190,16 +1188,20 @@ async function startBarcodeScanner(forMeal) {
   } catch(err) { out.innerHTML=`<div class="card muted">Caméra bloquée (${esc(err.message)}).</div>`; }
 }
 function stopScanner() { if(scanTimer){clearInterval(scanTimer);scanTimer=null;} if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;} const b=document.getElementById('scannerBox');if(b)b.style.display='none'; }
-function mapOFFProduct(p) { const n=p.nutriments||{}; return { name:(p.product_name_fr||p.product_name||'Produit').trim()+(p.brands?` (${p.brands.split(',')[0]})`:''), kcal:Math.round(n['energy-kcal_100g']||(n['energy_100g']?n['energy_100g']/4.184:0)), prot:+(n.proteins_100g||0).toFixed(1), carb:+(n.carbohydrates_100g||0).toFixed(1), sugar:+(n.sugars_100g||0).toFixed(1), fat:+(n.fat_100g||0).toFixed(1), fiber:+(n.fiber_100g||0).toFixed(1), salt:+(n.salt_100g||0).toFixed(2) }; }
+function mapOFFProduct(p) {
+  const n = p.nutriments || {};
+  const saltVal = n.salt_100g !== undefined ? n.salt_100g : (n.sodium_100g ? n.sodium_100g * 2.5 : 0);
+  return { name:(p.product_name_fr||p.product_name||'Produit').trim()+(p.brands?` (${p.brands.split(',')[0]})`:''), kcal:Math.round(n['energy-kcal_100g']||(n['energy_100g']?n['energy_100g']/4.184:0)), prot:+(n.proteins_100g||0).toFixed(1), carb:+(n.carbohydrates_100g||0).toFixed(1), sugar:+(n.sugars_100g||0).toFixed(1), fat:+(n.fat_100g||0).toFixed(1), sat:+(n['saturated-fat_100g']||0).toFixed(1), fiber:+(n.fiber_100g||0).toFixed(1), salt:+Number(saltVal||0).toFixed(2) };
+}
 function importOFFItem(item, forMeal) { if(!forMeal) return openFoodModal(item); const food={id:'f_'+Date.now(),...item}; state.meals.foods.unshift(food); pushMealEntry(mealCtx.dayIdx,mealCtx.slotId,{type:'food',refId:food.id,grams:parseFloat(document.getElementById('offMealGrams')?.value)||100}); }
 async function fetchOFFByBarcode(code, forMeal) {
   const out=document.getElementById('offResults'); out.innerHTML='<div class="muted">Recherche...</div>';
-  try { const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`), j=await r.json(); if(j.status!==1||!j.product){out.innerHTML='<div class="muted">Introuvable.</div>';return;} window._offTemp=[mapOFFProduct(j.product)]; const it=window._offTemp[0]; out.innerHTML=`<div class="card" style="padding:10px;"><div class="card-row"><div><strong>${esc(it.name)}</strong><div class="muted" style="font-size:0.72rem;">${it.kcal} kcal • P:${it.prot}g</div></div><button class="btn btn-accent btn-sm" onclick="importOFFItem(window._offTemp[0],${forMeal})">+ Ajouter</button></div></div>`; } catch(err){ out.innerHTML='<div class="muted">Erreur réseau.</div>'; }
+  try { const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`), j=await r.json(); if(j.status!==1||!j.product){out.innerHTML='<div class="muted">Introuvable.</div>';return;} window._offTemp=[mapOFFProduct(j.product)]; const it=window._offTemp[0]; out.innerHTML=`<div class="card" style="padding:10px;"><div class="card-row"><div><strong>${esc(it.name)}</strong><div class="muted" style="font-size:0.72rem;">${it.kcal} kcal • P:${it.prot}g L:${it.fat}g (Sat:${it.sat}g)</div></div><button class="btn btn-accent btn-sm" onclick="importOFFItem(window._offTemp[0],${forMeal})">+ Ajouter</button></div></div>`; } catch(err){ out.innerHTML='<div class="muted">Erreur réseau.</div>'; }
 }
 async function searchOpenFoodFacts(forMeal) {
   const q=document.getElementById('offQuery').value.trim(); if(!q)return; if(/^\d{8,14}$/.test(q))return fetchOFFByBarcode(q,forMeal);
   const out=document.getElementById('offResults'); out.innerHTML='<div class="muted">Recherche...</div>';
-  try { const r=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6`), j=await r.json(), prods=(j.products||[]).filter(p=>p.product_name||p.product_name_fr); if(!prods.length){out.innerHTML='<div class="muted">Aucun résultat.</div>';return;} window._offTemp=prods.map(mapOFFProduct); out.innerHTML=window._offTemp.map((it,i)=>`<div class="card" style="padding:10px;margin-bottom:6px;"><div class="card-row"><div><strong>${esc(it.name)}</strong><div class="muted" style="font-size:0.72rem;">${it.kcal} kcal • P:${it.prot}g</div></div><button class="btn btn-accent btn-sm" onclick="importOFFItem(window._offTemp[${i}],${forMeal})">+ Ajouter</button></div></div>`).join(''); } catch(err){ out.innerHTML='<div class="muted">Erreur réseau.</div>'; }
+  try { const r=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6`), j=await r.json(), prods=(j.products||[]).filter(p=>p.product_name||p.product_name_fr); if(!prods.length){out.innerHTML='<div class="muted">Aucun résultat.</div>';return;} window._offTemp=prods.map(mapOFFProduct); out.innerHTML=window._offTemp.map((it,i)=>`<div class="card" style="padding:10px;margin-bottom:6px;"><div class="card-row"><div><strong>${esc(it.name)}</strong><div class="muted" style="font-size:0.72rem;">${it.kcal} kcal • P:${it.prot}g L:${it.fat}g (Sat:${it.sat}g)</div></div><button class="btn btn-accent btn-sm" onclick="importOFFItem(window._offTemp[${i}],${forMeal})">+ Ajouter</button></div></div>`).join(''); } catch(err){ out.innerHTML='<div class="muted">Erreur réseau.</div>'; }
 }
 let tempRecipeItems = [];
 function openRecipeModal(editId=null) {
@@ -1241,7 +1243,7 @@ function analyzeSauceLocal() {
 }
 async function analyzeSauceOnlineAI() {
   const txt=document.getElementById('sauceTxt').value.trim(); if(!txt)return; const out=document.getElementById('sauceResult'); out.innerHTML='<div class="muted">Analyse IA...</div>';
-  try { const raw=await callOnlineAI(`Macros totales de cette sauce: "${txt}". JSON strict: {"grams":100,"kcal":300,"prot":2,"carb":10,"sugar":5,"fat":25,"fiber":1,"salt":2}`,null,true); const d=JSON.parse(raw.replace(/```json|```/g,'').trim()), pg=parseFloat(document.getElementById('saucePortion').value)||d.grams, ratio=d.grams>0?pg/d.grams:1; window._aiSauce={name:document.getElementById('sauceName').value||'Sauce IA',grams:pg,macros:{kcal:d.kcal*ratio,prot:d.prot*ratio,carb:d.carb*ratio,sugar:(d.sugar||0)*ratio,fat:d.fat*ratio,fiber:(d.fiber||0)*ratio,salt:(d.salt||0)*ratio}}; out.innerHTML=`<div class="card" style="background:var(--bg);font-size:0.82rem;"><div style="color:var(--pastel-lav);font-weight:800;margin-bottom:6px;">Portion ${Math.round(pg)}g : ${Math.round(window._aiSauce.macros.kcal)} kcal</div><button class="btn btn-accent btn-sm" style="width:100%;" onclick="pushMealEntry(state.meals.selectedDay,state.meals.activeSlots[0]||'midi',{type:'custom',...window._aiSauce})">+ Ajouter</button></div>`; } catch(err){ out.innerHTML=`<div class="card" style="color:var(--danger);">${esc(err.message)}</div>`; }
+  try { const raw=await callOnlineAI(`Macros totales de cette sauce: "${txt}". JSON strict: {"grams":100,"kcal":300,"prot":2,"carb":10,"sugar":5,"fat":25,"sat":4,"fiber":1,"salt":2}`,null,true); const d=JSON.parse(raw.replace(/```json|```/g,'').trim()), pg=parseFloat(document.getElementById('saucePortion').value)||d.grams, ratio=d.grams>0?pg/d.grams:1; window._aiSauce={name:document.getElementById('sauceName').value||'Sauce IA',grams:pg,macros:{kcal:d.kcal*ratio,prot:d.prot*ratio,carb:d.carb*ratio,sugar:(d.sugar||0)*ratio,fat:d.fat*ratio,sat:(d.sat||0)*ratio,fiber:(d.fiber||0)*ratio,salt:(d.salt||0)*ratio}}; out.innerHTML=`<div class="card" style="background:var(--bg);font-size:0.82rem;"><div style="color:var(--pastel-lav);font-weight:800;margin-bottom:6px;">Portion ${Math.round(pg)}g : ${Math.round(window._aiSauce.macros.kcal)} kcal</div><button class="btn btn-accent btn-sm" style="width:100%;" onclick="pushMealEntry(state.meals.selectedDay,state.meals.activeSlots[0]||'midi',{type:'custom',...window._aiSauce})">+ Ajouter</button></div>`; } catch(err){ out.innerHTML=`<div class="card" style="color:var(--danger);">${esc(err.message)}</div>`; }
 }
 
 /* === 2. BUDGET & ABOS === */
