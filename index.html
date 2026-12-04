@@ -560,13 +560,20 @@ function renderCurrent() {
   else if (currentScreen==='settings') renderSettings();
 }
 
-async function callOnlineAI(promptText, imgB64 = null, jsonMode = true) {
+const NUTRITION_SYS = `Tu es un extracteur strict de valeurs nutritionnelles basé uniquement sur les références françaises (ANSES Ciqual, OpenFoodFacts France, fiches nutritionnelles officielles des enseignes en France).
+Règles impératives :
+1. Utilise TOUJOURS les portions standards FRANÇAISES (jamais US). Ex: un Sundae France fait ~155-175g (~250-300 kcal), pas 350+ kcal sauf format XXL.
+2. Ne gonfle JAMAIS les calories, sucres ou graisses par prudence. Donne la valeur réelle moyenne exacte.
+3. Si une marque ou enseigne est citée, utilise sa fiche nutritionnelle officielle française.
+4. Réponds UNIQUEMENT avec un objet JSON valide sans commentaire.`;
+
+async function callOnlineAI(promptText, imgB64 = null, jsonMode = true, opts = {}) {
   const key = (state.settings.aiKey || '').trim();
   if (!key) throw new Error('Aucune clé API enregistrée (va dans Options).');
   const prov = state.settings.aiProvider || 'gemini';
-  const fetchT = async (url, opts = {}) => {
-    const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), imgB64 ? 18000 : 10000);
-    try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+  const fetchT = async (url, fOpts = {}) => {
+    const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), (imgB64||opts.useSearch) ? 20000 : 10000);
+    try { return await fetch(url, { ...fOpts, signal: ctrl.signal }); }
     catch (err) { throw new Error(err.name === 'AbortError' ? 'Connexion trop lente (timeout)' : 'Pas de réseau'); }
     finally { clearTimeout(tid); }
   };
@@ -574,23 +581,26 @@ async function callOnlineAI(promptText, imgB64 = null, jsonMode = true) {
   if (prov === 'gemini') {
     const parts = [{ text: promptText }];
     if (imgB64) parts.push({ inlineData:{ mimeType:'image/jpeg', data:imgB64 } });
-    const tryModel = async (model) => {
+    const tryModel = async (model, withSearch) => {
       const cleanModel = model.replace(/^models\//, '');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${encodeURIComponent(key)}`;
-      const body = { contents:[{ parts }] };
-      if (jsonMode) body.generationConfig = { responseMimeType:'application/json' };
+      const body = { contents:[{ parts }], generationConfig:{ temperature: opts.temp ?? 0.1 } };
+      if (opts.system) body.systemInstruction = { parts:[{ text:opts.system }] };
+      if (withSearch) body.tools = [{ google_search:{} }];
+      else if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
       const r = await fetchT(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.candidates?.[0]?.content?.parts?.[0]?.text) {
         if (state.settings.geminiModel !== cleanModel) { state.settings.geminiModel = cleanModel; saveState(); }
-        return { ok:true, text:j.candidates[0].content.parts[0].text };
+        return { ok:true, text:j.candidates[0].content.parts.map(p=>p.text||'').join('') };
       }
       return { ok:false, status:r.status, err:j.error?.message || `HTTP ${r.status}` };
     };
     const initial = state.settings.geminiModel ? [state.settings.geminiModel] : ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'];
     let lastErr = '';
     for (const m of initial) {
-      const res = await tryModel(m);
+      let res = await tryModel(m, !!opts.useSearch);
+      if (!res.ok && opts.useSearch) res = await tryModel(m, false); // Repli auto si recherche Google bloquée sur clé gratuite
       if (res.ok) return res.text;
       lastErr = res.err;
       if (res.status === 400 && /API key/i.test(lastErr)) throw new Error(lastErr);
@@ -600,14 +610,16 @@ async function callOnlineAI(promptText, imgB64 = null, jsonMode = true) {
     if (!lr.ok) throw new Error(lj.error?.message || lastErr || `HTTP ${lr.status}`);
     const cands = (lj.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && !/tts|image|audio|embedding|aqa/i.test(m.name))
       .sort((a, b) => (/flash/i.test(b.name)?1:0) - (/flash/i.test(a.name)?1:0));
-    for (const m of cands.slice(0, 5)) { const res = await tryModel(m.name); if (res.ok) return res.text; lastErr = res.err; }
+    for (const m of cands.slice(0, 5)) { const res = await tryModel(m.name, false); if (res.ok) return res.text; lastErr = res.err; }
     throw new Error(lastErr || 'Aucun modèle Gemini disponible');
   } else {
     const url = prov === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
     const model = prov === 'groq' ? 'llama-3.1-8b-instant' : 'gpt-4o-mini';
     if (imgB64 && prov === 'groq') throw new Error('Photos supportées avec Gemini ou OpenAI.');
-    const content = imgB64 ? [{ type:'text', text:promptText }, { type:'image_url', image_url:{ url:'data:image/jpeg;base64,'+imgB64 } }] : promptText;
-    const r = await fetchT(url, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+key}, body:JSON.stringify({ model, messages:[{ role:'user', content }] }) });
+    const msgs = [];
+    if (opts.system) msgs.push({ role:'system', content:opts.system });
+    msgs.push({ role:'user', content: imgB64 ? [{ type:'text', text:promptText }, { type:'image_url', image_url:{ url:'data:image/jpeg;base64,'+imgB64 } }] : promptText });
+    const r = await fetchT(url, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+key}, body:JSON.stringify({ model, temperature:opts.temp??0.1, messages:msgs }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
     return j.choices?.[0]?.message?.content || '';
@@ -958,28 +970,173 @@ function viewArchivedWeek(id) {
 function openMealEntryDetailModal(dayIdx, slotId, idx) {
   const en = (state.meals.plan[String(dayIdx)]||{})[slotId]?.[idx]; if (!en) return;
   window._detCtx = { dayIdx, slotId, idx };
-  const isFood = en.type==='food', isRec = en.type==='recipe', f = isFood?getFood(en.refId):null, r = isRec?getRecipe(en.refId):null;
+  const isFood = en.type==='food', isRec = en.type==='recipe', isCust = en.type==='custom';
+  const f = isFood?getFood(en.refId):null, r = isRec?getRecipe(en.refId):null;
   const name = f?.name || r?.name || en.name || 'Plat';
   const unitName = f?.unitName || (isRec?'portion':'unité'), unitGrams = f?.unitGrams || (isRec?Math.round(calcRecipeTotals(r).grams)||100:100);
-  window._detUnit = { canQt:isFood||isRec, unitName, unitGrams, mode: en.qtyLabel?'qt':'g' };
+  window._detUnit = { canQt:isFood||isRec, isCust, unitName, unitGrams, mode: en.qtyLabel?'qt':'g', baseG: Math.round(en.grams||100) };
   const initVal = en.qtyLabel ? (parseFloat(en.qtyLabel)||1) : Math.round(en.grams||100);
+  const m = calcEntryMacros(en);
 
   openModal(name, `
-    ${(isFood||isRec)?`<div class="card-row" style="margin-bottom:8px;">
+    ${!isCust ? `<div class="card-row" style="margin-bottom:8px;">
       <div class="unit-sw"><button id="du_g" class="${window._detUnit.mode==='g'?'on':''}" onclick="setDetUnit('g')">g</button><button id="du_qt" class="${window._detUnit.mode==='qt'?'on':''}" onclick="setDetUnit('qt')">qt (${esc(unitName)})</button></div>
       <input type="number" id="det_qty" value="${initVal}" step="0.5" oninput="refreshDetPreview()" style="max-width:130px;text-align:center;font-weight:800;">
-    </div>`:''}
-    <div class="card" id="det_macros" style="background:var(--bg);font-size:0.8rem;"></div>
+    </div>
+    <div class="card" id="det_macros" style="background:var(--bg);font-size:0.8rem;"></div>` : `
+    <div class="fg"><label>Nom du plat</label><input id="dc_name" value="${esc(name)}"></div>
+    <div style="display:flex;gap:6px;align-items:flex-end;margin-bottom:8px;">
+      <div class="fg" style="flex:1;margin:0;"><label>Poids (g)</label><input id="dc_g" type="number" value="${Math.round(en.grams||100)}"></div>
+      <button class="btn btn-ghost btn-sm" onclick="scaleCustomDetMacros()" title="Adapter les macros à ce nouveau poids">⚖️ Proportionner</button>
+    </div>
+    <div class="grid-3" style="margin-bottom:8px;">
+      <div class="fg"><label>Kcal</label><input id="dc_kcal" type="number" value="${Math.round(m.kcal)}"></div>
+      <div class="fg"><label>Prot(g)</label><input id="dc_prot" type="number" step="0.1" value="${+m.prot.toFixed(1)}"></div>
+      <div class="fg"><label>Gluc(g)</label><input id="dc_carb" type="number" step="0.1" value="${+m.carb.toFixed(1)}"></div>
+      <div class="fg"><label>Sucre(g)</label><input id="dc_sugar" type="number" step="0.1" value="${+m.sugar.toFixed(1)}"></div>
+      <div class="fg"><label>Lip(g)</label><input id="dc_fat" type="number" step="0.1" value="${+m.fat.toFixed(1)}"></div>
+      <div class="fg"><label>Sat(g)</label><input id="dc_sat" type="number" step="0.1" value="${+m.sat.toFixed(1)}"></div>
+      <div class="fg"><label>Fib(g)</label><input id="dc_fiber" type="number" step="0.1" value="${+m.fiber.toFixed(1)}"></div>
+      <div class="fg"><label>Sel(g)</label><input id="dc_salt" type="number" step="0.01" value="${+m.salt.toFixed(2)}"></div>
+    </div>`}
+
+    <div class="card" style="background:var(--surface-2);padding:10px;margin-bottom:10px;">
+      <div style="font-size:0.74rem;font-weight:800;color:var(--pastel-lav);margin-bottom:6px;">${e('✨')}Modifier / Revoir avec l'IA</div>
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <input id="det_ai_msg" placeholder="Ex: revois tes calculs, petit format, sans sauce...">
+        <button class="btn btn-ghost btn-sm" style="border-color:var(--pastel-lav);color:var(--pastel-lav);" onclick="recalcDetWithAI()">Recalculer</button>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.72rem;color:var(--muted);cursor:pointer;"><input type="checkbox" id="det_ai_search" style="width:auto;"> Vérifier sur Google</label>
+      <div id="det_ai_status" class="muted" style="font-size:0.72rem;margin-top:4px;"></div>
+    </div>
+
     <div class="fg"><label>Créneau</label><select id="det_slot">${state.meals.activeSlots.map(s=>`<option value="${s}" ${s===slotId?'selected':''}>${ALL_SLOTS.find(x=>x.id===s)?.label||s}</option>`).join('')}</select></div>
     <div class="grid-2" style="margin-bottom:8px;">
       <button class="btn btn-accent" onclick="saveDetEntry()">Enregistrer</button>
       <button class="btn btn-danger" onclick="removeMealEntry(${dayIdx},'${slotId}',${idx});closeModal();">Supprimer</button>
     </div>
     <div class="grid-2">
-      ${(isFood||isRec)?`<button class="btn btn-ghost btn-sm" onclick="closeModal();${isFood?`openFoodModal({},'${en.refId}')`:`openRecipeModal('${en.refId}')`}">✏️ Éditer source</button>`:'<div></div>'}
-      <button class="btn btn-ghost btn-sm" onclick="pinDetFav()">⭐ Favori 1-tap</button>
+      ${(isFood||isRec)?`<button class="btn btn-ghost btn-sm" onclick="closeModal();${isFood?`openFoodModal({},'${en.refId}')`:`openRecipeModal('${en.refId}')`}">✏️ Éditer source</button>`:`<button class="btn btn-ghost btn-sm" onclick="saveCustomDetToBank()">💾 Sauver (100g)</button>`}
+      ${!isCust?`<button class="btn btn-ghost btn-sm" onclick="pinDetFav()">⭐ Favori 1-tap</button>`:'<div></div>'}
     </div>`);
+  if (!isCust) refreshDetPreview();
+}
+
+function setDetUnit(m) {
+  window._detUnit.mode = m;
+  document.getElementById('du_g').classList.toggle('on', m==='g');
+  document.getElementById('du_qt').classList.toggle('on', m==='qt');
+  document.getElementById('det_qty').value = m==='qt' ? 1 : window._detUnit.unitGrams;
   refreshDetPreview();
+}
+
+function refreshDetPreview() {
+  const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx], g = state.meals.goals;
+  const v = parseFloat(document.getElementById('det_qty')?.value)||0;
+  const grams = window._detUnit.mode==='qt' ? v * window._detUnit.unitGrams : v;
+  const m = calcEntryMacros({ ...en, grams }), pct = x => g[x]>0 ? Math.round((m[x]/g[x])*100)+'%' : '—';
+  document.getElementById('det_macros').innerHTML = `
+    <div style="font-weight:800;margin-bottom:6px;color:var(--pastel-mint);">Portion (${Math.round(grams)}g) — % objectif jour</div>
+    <div class="grid-2" style="gap:4px;">
+      <div>Kcal: <strong>${Math.round(m.kcal)}</strong> (${pct('kcal')})</div><div>Prot: <strong>${m.prot.toFixed(1)}g</strong> (${pct('prot')})</div>
+      <div>Gluc: <strong>${m.carb.toFixed(1)}g</strong> (${pct('carb')})</div><div>Lip: <strong>${m.fat.toFixed(1)}g</strong> (${pct('fat')})</div>
+      <div>Saturés: <strong>${m.sat.toFixed(1)}g</strong> (${pct('sat')})</div><div>Sucre: <strong>${m.sugar.toFixed(1)}g</strong> (${pct('sugar')})</div>
+      <div>Fibres: <strong>${m.fiber.toFixed(1)}g</strong></div><div>Sel: <strong>${m.salt.toFixed(2)}g</strong> (${pct('salt')})</div>
+    </div>`;
+}
+
+function scaleCustomDetMacros() {
+  const newG = parseFloat(document.getElementById('dc_g').value) || 0, oldG = window._detUnit.baseG || 100;
+  if (newG <= 0 || oldG <= 0) return;
+  const r = newG / oldG;
+  ['kcal','prot','carb','sugar','fat','sat','fiber','salt'].forEach(k => {
+    const inp = document.getElementById('dc_' + k); if (!inp) return;
+    const v = (parseFloat(inp.value) || 0) * r;
+    inp.value = k==='kcal' ? Math.round(v) : (k==='salt' ? +v.toFixed(2) : +v.toFixed(1));
+  });
+  window._detUnit.baseG = newG;
+  toast('Macros proportionnées à ' + Math.round(newG) + 'g');
+}
+
+async function recalcDetWithAI() {
+  const { dayIdx, slotId, idx } = window._detCtx, arr = state.meals.plan[String(dayIdx)][slotId], en = arr[idx];
+  const msg = document.getElementById('det_ai_msg').value.trim() || 'Revois tes calculs à la baisse/réalité France pour ce plat';
+  const useSearch = !!document.getElementById('det_ai_search')?.checked;
+  const st = document.getElementById('det_ai_status'); st.innerHTML = 'Recalcul IA en cours...';
+  const curName = window._detUnit.isCust ? document.getElementById('dc_name').value : (getFood(en.refId)?.name || getRecipe(en.refId)?.name || en.name);
+  const curG = window._detUnit.isCust ? (+document.getElementById('dc_g').value||100) : Math.round(en.grams||100);
+  const curM = window._detUnit.isCust ? {
+    kcal:+document.getElementById('dc_kcal').value||0, prot:+document.getElementById('dc_prot').value||0, carb:+document.getElementById('dc_carb').value||0,
+    sugar:+document.getElementById('dc_sugar').value||0, fat:+document.getElementById('dc_fat').value||0, sat:+document.getElementById('dc_sat').value||0,
+    fiber:+document.getElementById('dc_fiber').value||0, salt:+document.getElementById('dc_salt').value||0
+  } : calcEntryMacros(en);
+
+  const prompt = `Plat actuel: "${curName}" (${curG}g) estimé à ${Math.round(curM.kcal)}kcal, P:${curM.prot}g, G:${curM.carb}g, Sucre:${curM.sugar}g, L:${curM.fat}g, Sat:${curM.sat}g, Fib:${curM.fiber}g, Sel:${curM.salt}g.
+Instruction de l'utilisateur: "${msg}".
+Corrige les valeurs selon les références officielles françaises. JSON strict: {"name":"...","grams":160,"kcal":260,"prot":4,"carb":38,"sugar":32,"fat":10,"sat":6,"fiber":1,"salt":0.3}`;
+  try {
+    const raw = await callOnlineAI(prompt, null, true, { system:NUTRITION_SYS, temp:0.1, useSearch });
+    const match = raw.match(/\{[\s\S]*\}/), d = JSON.parse(match ? match[0] : raw.replace(/```json|```/g,'').trim());
+    if (!window._detUnit.isCust) {
+      arr[idx] = { type:'custom', name:d.name||curName, grams:Math.round(d.grams||curG), macros:{ kcal:+d.kcal||0, prot:+d.prot||0, carb:+d.carb||0, sugar:+d.sugar||0, fat:+d.fat||0, sat:+d.sat||0, fiber:+d.fiber||0, salt:+d.salt||0 } };
+      saveState(); openMealEntryDetailModal(dayIdx, slotId, idx);
+      toast('Converti et recalculé par l\'IA !');
+      return;
+    }
+    document.getElementById('dc_name').value = d.name || curName;
+    document.getElementById('dc_g').value = Math.round(d.grams || curG);
+    window._detUnit.baseG = Math.round(d.grams || curG);
+    document.getElementById('dc_kcal').value = Math.round(d.kcal || 0);
+    ['prot','carb','sugar','fat','sat','fiber','salt'].forEach(k => {
+      document.getElementById('dc_'+k).value = k==='salt' ? +(+d[k]||0).toFixed(2) : +(+d[k]||0).toFixed(1);
+    });
+    st.innerHTML = '<span style="color:var(--pastel-mint);">Recalculé ! Clique sur Enregistrer pour valider.</span>';
+  } catch (err) {
+    st.innerHTML = `<span style="color:var(--danger);">${esc(err.message)}</span>`;
+  }
+}
+
+function saveDetEntry() {
+  const { dayIdx, slotId, idx } = window._detCtx, arr = state.meals.plan[String(dayIdx)][slotId], en = arr[idx];
+  if (window._detUnit.isCust) {
+    en.name = document.getElementById('dc_name').value.trim() || 'Plat';
+    en.grams = parseFloat(document.getElementById('dc_g').value) || 100;
+    en.macros = { kcal:+document.getElementById('dc_kcal').value||0, prot:+document.getElementById('dc_prot').value||0, carb:+document.getElementById('dc_carb').value||0, sugar:+document.getElementById('dc_sugar').value||0, fat:+document.getElementById('dc_fat').value||0, sat:+document.getElementById('dc_sat').value||0, fiber:+document.getElementById('dc_fiber').value||0, salt:+document.getElementById('dc_salt').value||0 };
+  } else {
+    const v = parseFloat(document.getElementById('det_qty').value)||0; if (v<=0) return;
+    if (window._detUnit.mode==='qt') { en.grams = v * window._detUnit.unitGrams; en.qtyLabel = `${v} ${window._detUnit.unitName}`; }
+    else { en.grams = v; delete en.qtyLabel; }
+  }
+  const newSlot = document.getElementById('det_slot').value;
+  if (newSlot !== slotId) { arr.splice(idx,1); if(!state.meals.plan[String(dayIdx)][newSlot]) state.meals.plan[String(dayIdx)][newSlot]=[]; state.meals.plan[String(dayIdx)][newSlot].push(en); }
+  saveState(); closeModal(); renderMeals(); toast('Mis à jour !');
+}
+
+function saveCustomDetToBank() {
+  const { dayIdx, slotId, idx } = window._detCtx, g = parseFloat(document.getElementById('dc_g').value)||100, k = 100/g;
+  const name = document.getElementById('dc_name').value.trim() || 'Plat IA';
+  const food = {
+    id:'f_'+Date.now(), name,
+    kcal:Math.round((+document.getElementById('dc_kcal').value||0)*k),
+    prot:+((+document.getElementById('dc_prot').value||0)*k).toFixed(1),
+    carb:+((+document.getElementById('dc_carb').value||0)*k).toFixed(1),
+    sugar:+((+document.getElementById('dc_sugar').value||0)*k).toFixed(1),
+    fat:+((+document.getElementById('dc_fat').value||0)*k).toFixed(1),
+    sat:+((+document.getElementById('dc_sat').value||0)*k).toFixed(1),
+    fiber:+((+document.getElementById('dc_fiber').value||0)*k).toFixed(1),
+    salt:+((+document.getElementById('dc_salt').value||0)*k).toFixed(2)
+  };
+  state.meals.foods.unshift(food);
+  state.meals.plan[String(dayIdx)][slotId][idx] = { type:'food', refId:food.id, grams:g };
+  saveState(); closeModal(); renderMeals(); toast(name + ' sauvegardé dans ta Banque !');
+}
+
+function pinDetFav() {
+  const { dayIdx, slotId, idx } = window._detCtx, en = state.meals.plan[String(dayIdx)][slotId][idx];
+  const name = en.type==='food'?getFood(en.refId)?.name:en.type==='recipe'?getRecipe(en.refId)?.name:en.name;
+  if (!en.refId) return toast('Sauvegarde d\'abord ce plat en aliment !');
+  state.meals.favorites.push({ id:'fav_'+Date.now(), type:en.type, refId:en.refId, grams:en.grams, name, slot:slotId });
+  saveState(); toast('Épinglé en favori !');
 }
 function setDetUnit(m) {
   window._detUnit.mode = m;
@@ -1087,7 +1244,9 @@ function switchAddMealTab(tab) {
   } else {
     body.innerHTML = `<input type="file" id="aiMealCam" accept="image/*" capture="environment" style="display:none;" onchange="handleMealPhoto(this)"><input type="file" id="aiMealGal" accept="image/*" style="display:none;" onchange="handleMealPhoto(this)">
       <div style="display:flex;gap:6px;margin-bottom:8px;"><button class="btn btn-ghost" style="flex:1;" onclick="document.getElementById('aiMealCam').click()">${e('📷')}Appareil photo</button><button class="btn btn-ghost" style="flex:1;" onclick="document.getElementById('aiMealGal').click()">${e('🖼️')}Galerie</button><button class="btn btn-danger btn-sm" id="aiPhotoClear" style="display:none;" onclick="window._aiPhotoB64=null;document.getElementById('aiPhotoPrev').style.display='none';this.style.display='none';">✕</button></div>
-      <img id="aiPhotoPrev" style="display:none;width:100%;max-height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px;border:1px solid var(--border);"><div class="fg"><label>Description</label><textarea id="aiMealDesc" rows="2" placeholder="Ex: 180g poulet, 200g riz cuit..."></textarea></div><div class="fg"><label>Portion mangée en g (optionnel)</label><input id="aiMealPortion" type="number" placeholder="Vide = plat entier"></div><button class="btn btn-accent" style="width:100%;margin-bottom:8px;" onclick="analyzeMealWithAI()">Analyser avec l'IA</button><div id="aiMealOut"></div>`;
+      <img id="aiPhotoPrev" style="display:none;width:100%;max-height:160px;object-fit:cover;border-radius:12px;margin-bottom:8px;border:1px solid var(--border);"><div class="fg"><label>Description (précise l'enseigne / taille France si besoin)</label><textarea id="aiMealDesc" rows="2" placeholder="Ex: Sundae vanille praliné McDo France"></textarea></div>
+      <div class="card-row" style="margin-bottom:8px;"><div class="fg" style="flex:1;margin:0;"><label>Portion mangée en g (opt)</label><input id="aiMealPortion" type="number" placeholder="Vide = entier"></div><label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;cursor:pointer;padding-top:16px;"><input type="checkbox" id="aiUseSearch" style="width:auto;"> Vérifier Google</label></div>
+      <button class="btn btn-accent" style="width:100%;margin-bottom:8px;" onclick="analyzeMealWithAI()">Analyser (références FR)</button><div id="aiMealOut"></div>`;
   }
 }
 function setMealUnit(mode) {
@@ -1162,15 +1321,38 @@ function handleMealPhoto(inp) {
 async function analyzeMealWithAI() {
   const desc = document.getElementById('aiMealDesc').value.trim(), hasImg = !!window._aiPhotoB64;
   if (!desc && !hasImg) return alert('Décris ton plat ou ajoute une photo.');
-  const out = document.getElementById('aiMealOut'); out.innerHTML = '<div class="muted">Analyse IA...</div>';
-  const prompt = `${hasImg?'Identifie aliments et portions sur cette photo'+(desc?' ('+desc+')':''):'Analyse nutritionnelle exacte de: "'+desc+'"'}. JSON strict: {"name":"...","grams":250,"kcal":500,"prot":30,"carb":50,"sugar":4,"fat":15,"sat":4,"fiber":4,"salt":1}`;
+  const useSearch = !!document.getElementById('aiUseSearch')?.checked;
+  const out = document.getElementById('aiMealOut'); out.innerHTML = '<div class="muted">Recherche valeurs officielles...</div>';
+  const prompt = `${hasImg?'Identifie ce repas (portion France)'+(desc?' ('+desc+')':''):'Valeurs nutritionnelles officielles France pour: "'+desc+'"'}. JSON strict: {"name":"...","grams":160,"kcal":270,"prot":4,"carb":40,"sugar":34,"fat":10,"sat":6,"fiber":1,"salt":0.3}`;
   try {
-    const raw = await callOnlineAI(prompt, window._aiPhotoB64, true), d = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    const raw = await callOnlineAI(prompt, window._aiPhotoB64, true, { system:NUTRITION_SYS, temp:0.1, useSearch });
+    const match = raw.match(/\{[\s\S]*\}/);
+    const d = JSON.parse(match ? match[0] : raw.replace(/```json|```/g,'').trim());
     const totG=Number(d.grams)||100, pInp=parseFloat(document.getElementById('aiMealPortion').value), finalG=(!isNaN(pInp)&&pInp>0)?pInp:totG, ratio=finalG/totG;
-    window._aiMealRes = { name:d.name||(desc?desc.slice(0,28):'Repas photo'), grams:Math.round(finalG), macros:{ kcal:(d.kcal||0)*ratio, prot:(d.prot||0)*ratio, carb:(d.carb||0)*ratio, sugar:(d.sugar||0)*ratio, fat:(d.fat||0)*ratio, sat:(d.sat||0)*ratio, fiber:(d.fiber||0)*ratio, salt:(d.salt||0)*ratio } };
+    window._aiMealRes = { name:d.name||(desc?desc.slice(0,28):'Repas photo'), grams:Math.round(finalG), macros:{ kcal:Math.round((d.kcal||0)*ratio), prot:+((d.prot||0)*ratio).toFixed(1), carb:+((d.carb||0)*ratio).toFixed(1), sugar:+((d.sugar||0)*ratio).toFixed(1), fat:+((d.fat||0)*ratio).toFixed(1), sat:+((d.sat||0)*ratio).toFixed(1), fiber:+((d.fiber||0)*ratio).toFixed(1), salt:+((d.salt||0)*ratio).toFixed(2) } };
     const m = window._aiMealRes.macros;
-    out.innerHTML = `<div class="card" style="background:var(--bg);font-size:0.82rem;"><div><strong>${esc(window._aiMealRes.name)}</strong> (${window._aiMealRes.grams}g)</div><div style="color:var(--pastel-mint);font-weight:800;margin:6px 0;">${Math.round(m.kcal)} kcal • P:${m.prot.toFixed(1)}g G:${m.carb.toFixed(1)}g L:${m.fat.toFixed(1)}g (Sat:${m.sat.toFixed(1)}g)</div><div class="grid-2"><button class="btn btn-ghost btn-sm" onclick="saveAIMealToBank()">Sauver (100g)</button><button class="btn btn-accent btn-sm" onclick="pushMealEntry(mealCtx.dayIdx,mealCtx.slotId,{type:'custom',...window._aiMealRes})">+ Ajouter</button></div></div>`;
+    out.innerHTML = `<div class="card" style="background:var(--bg);font-size:0.78rem;">
+      <div class="fg"><label>Nom</label><input id="air_name" value="${esc(window._aiMealRes.name)}"></div>
+      <div class="grid-3" style="margin-bottom:8px;">
+        <div class="fg"><label>Poids(g)</label><input id="air_g" type="number" value="${window._aiMealRes.grams}"></div>
+        <div class="fg"><label>Kcal</label><input id="air_kcal" type="number" value="${m.kcal}"></div>
+        <div class="fg"><label>Prot(g)</label><input id="air_prot" type="number" step="0.1" value="${m.prot}"></div>
+        <div class="fg"><label>Gluc(g)</label><input id="air_carb" type="number" step="0.1" value="${m.carb}"></div>
+        <div class="fg"><label>Sucre(g)</label><input id="air_sugar" type="number" step="0.1" value="${m.sugar}"></div>
+        <div class="fg"><label>Lip(g)</label><input id="air_fat" type="number" step="0.1" value="${m.fat}"></div>
+        <div class="fg"><label>Sat(g)</label><input id="air_sat" type="number" step="0.1" value="${m.sat}"></div>
+        <div class="fg"><label>Fib(g)</label><input id="air_fiber" type="number" step="0.1" value="${m.fiber}"></div>
+        <div class="fg"><label>Sel(g)</label><input id="air_salt" type="number" step="0.01" value="${m.salt}"></div>
+      </div>
+      <div class="grid-2"><button class="btn btn-ghost btn-sm" onclick="syncAIEdit();saveAIMealToBank()">Sauver (100g)</button><button class="btn btn-accent btn-sm" onclick="syncAIEdit();pushMealEntry(mealCtx.dayIdx,mealCtx.slotId,{type:'custom',...window._aiMealRes})">+ Ajouter</button></div></div>`;
   } catch (err) { out.innerHTML = `<div class="card" style="color:var(--danger);font-size:0.78rem;">${esc(err.message)}</div>`; }
+}
+function syncAIEdit() {
+  window._aiMealRes = {
+    name: document.getElementById('air_name').value.trim() || 'Repas IA',
+    grams: +document.getElementById('air_g').value || 100,
+    macros: { kcal:+document.getElementById('air_kcal').value||0, prot:+document.getElementById('air_prot').value||0, carb:+document.getElementById('air_carb').value||0, sugar:+document.getElementById('air_sugar').value||0, fat:+document.getElementById('air_fat').value||0, sat:+document.getElementById('air_sat').value||0, fiber:+document.getElementById('air_fiber').value||0, salt:+document.getElementById('air_salt').value||0 }
+  };
 }
 function saveAIMealToBank() {
   const r = window._aiMealRes; if (!r||!r.grams) return;
